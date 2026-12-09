@@ -5,7 +5,9 @@
 **Check your Roblox game before you launch.** A Roblox Studio plugin that finds exploitable remotes, broken
 developer-product purchases and unsafe DataStore saves. You get a score out of 100, and clicking an issue opens the script at that line.
 
-**Website:** https://vangeli100.github.io/shipshape/ · **Download:** [Shipshape.rbxmx](docs/download/Shipshape.rbxmx) (free beta)
+**Creator Store:** [Shipshape](https://create.roblox.com/store/asset/128158837676430) · **Website:** https://vangeli100.github.io/shipshape/ · **File:** [Shipshape.rbxmx](docs/download/Shipshape.rbxmx)
+
+Free for now. It may become paid later.
 
 ## What it checks
 | Rule | Severity | Finds |
@@ -53,6 +55,9 @@ These are pattern checks, not a full code review. A clean score doesn't make a g
 The plugin is plain Luau you can read. `tests/safety_check.py` runs on every push and fails if the plugin's code uses HttpService, `loadstring`, `require(id)`, InsertService, MarketplaceService, TeleportService, MessagingService or DataStoreService, or if `docs/download/Shipshape.rbxmx` isn't byte-for-byte the plugin built from `src/`. The download's SHA-256 is in `docs/download/Shipshape.rbxmx.sha256`.
 
 ## Install
+Install it from the [Creator Store](https://create.roblox.com/store/asset/128158837676430), or search for Shipshape in the Studio Toolbox under Plugins.
+
+Or use the file:
 1. Download `docs/download/Shipshape.rbxmx` (or run `python3 tools/build_plugin.py`).
 2. In Studio, open **Plugins → Plugins Folder** and move the file there. Shipshape appears in the Plugins tab.
 

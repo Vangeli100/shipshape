@@ -1,5 +1,6 @@
 # Changelog
 ## 0.6.0 (2026-12-09), first public release
+- On the Roblox Creator Store: https://create.roblox.com/store/asset/128158837676430 (free for now; it may become paid later).
 
 - **Fixes can't break your scripts.** Fix it and Fix all now show the exact lines that will change before anything is edited. A fix never changes how many lines a script has, and Shipshape won't offer a 1-click fix when the old call's return value is used (`local dt = wait()`), when a script makes its own `wait`, `spawn` or `delay`, or when the script changed since the check.
 - `spawn()` now becomes `task.defer()`, which keeps the same timing, instead of `task.spawn()`.
