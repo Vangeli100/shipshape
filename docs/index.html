@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shipshape: check your Roblox game before you launch</title>
-<meta name="description" content="A free Roblox Studio plugin that looks through your scripts for exploits, broken purchases and data that won't save, and shows you how to fix them.">
+<meta name="description" content="A free Roblox Studio plugin that finds exploitable remotes, broken developer-product purchases and unsafe DataStore saves before your players do.">
 <meta property="og:title" content="Shipshape: check your Roblox game before you launch">
-<meta property="og:description" content="Find exploits, broken purchases and save bugs in your Roblox game before your players do. Free Studio plugin.">
+<meta property="og:description" content="Finds exploitable remotes, broken purchases and unsafe saves. Runs inside Roblox Studio, only when you press Check.">
 <meta property="og:image" content="assets/og.png">
 <meta name="theme-color" content="#0F2A3D">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32">
@@ -249,12 +249,12 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 	<div class="wrap hero-grid">
 		<div class="hero-copy">
 			<h1>Check your Roblox game before players do.</h1>
-			<p class="lede">A free Studio plugin that looks through your scripts for the stuff that breaks games after launch: exploitable remotes, purchases that don't go through, and data that doesn't save. Then it shows you how to fix it.</p>
+			<p class="lede">A free Studio plugin that finds exploitable remotes, broken purchases and unsafe saves, and tells you how to fix them.</p>
 			<div class="cta">
 				<a class="btn btn-main" href="download/Shipshape.rbxmx" download>Download the free beta</a>
 				<a class="btn btn-ghost" href="#install">How to install</a>
 			</div>
-			<p class="fine">It only runs when you hit Check, and your scripts never leave Studio.</p>
+			<p class="fine">Runs inside Roblox Studio, only when you press Check. Reads your scripts and never uploads them.</p>
 		</div>
 		<div>
 			<div class="studio" id="studio" aria-label="Animated preview of the Shipshape plugin window">
@@ -274,12 +274,12 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 					<div class="s-start">
 						<img src="assets/mark.svg" alt="">
 						<strong>Check your game before players do</strong>
-						Hit Check game to see what it finds in a sample game.
+						Press Check game to see what Shipshape finds in a sample game.
 					</div>
 				</div>
 				<div class="s-toast" id="toast"></div>
 			</div>
-			<p class="demo-note">This is the real result on the sample game in the repo (<code style="background:#16384F;color:#DDE7EC">tests/fixtures</code>). If the plugin changes and this stops matching, a test fails. <button id="replay" hidden>Replay</button></p>
+			<p class="demo-note">Real results from the sample game in the repo's <code style="background:#16384F;color:#DDE7EC">tests/fixtures</code>. A test fails if this preview stops matching the plugin. <button id="replay" hidden>Replay</button></p>
 		</div>
 	</div>
 </header>
@@ -288,7 +288,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 	<div class="wrap">
 		<div class="intro">
 			<h2>What it checks</h2>
-			<p>16 checks for the stuff that kills new games: exploiters getting in, purchases going missing, and lost saves.</p>
+			<p>Sixteen checks for the mistakes that hurt new games most: the ones that let exploiters in, lose purchases or lose data.</p>
 		</div>
 		<div class="checks">
 			<div class="group">
@@ -314,7 +314,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 			</div>
 			<div class="group">
 				<h3>Performance and animation</h3>
-				<div class="rule" style="--c:var(--low)"><b>P1</b><i></i><span>Old <code>wait()</code>, <code>spawn()</code> and <code>delay()</code>. One-click fix, and you see the change first</span></div>
+				<div class="rule" style="--c:var(--low)"><b>P1</b><i></i><span>Old <code>wait()</code>, <code>spawn()</code>, <code>delay()</code>. Fixed in one click, and you see the change first</span></div>
 				<div class="rule" style="--c:var(--high)"><b>P2</b><i></i><span><code>while true do</code> loops that never wait</span></div>
 				<div class="rule" style="--c:var(--low)"><b>P3</b><i></i><span><code>Instance.new(class, parent)</code> setting the parent too early</span></div>
 				<div class="rule" style="--c:var(--low)"><b>A1</b><i></i><span>Animations loaded on the Humanoid instead of the Animator</span></div>
@@ -327,33 +327,33 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 <section>
 	<div class="wrap">
 		<div class="intro">
-			<h2>It won't spam you</h2>
-			<p>If a checker yells at good code, you stop using it. So Shipshape tries hard not to.</p>
+			<h2>Quiet on good code</h2>
+			<p>A checker that cries wolf gets uninstalled.</p>
 		</div>
 		<div class="quiet">
 			<div>
-				<h3>Knows the libraries you already use</h3>
-				<p>ProfileStore, ProfileService, DataStore2, Promise and t get skipped.</p>
+				<h3>Trusts the libraries you trust</h3>
+				<p>ProfileStore, ProfileService, DataStore2, Promise and t are recognised and skipped.</p>
 			</div>
 			<div>
-				<h3>Gets your wrappers</h3>
-				<p>If your DataStore call is inside <code>pcall</code>, or inside a retry helper you wrote, it counts as safe.</p>
+				<h3>Understands your wrappers</h3>
+				<p>A DataStore call inside <code>pcall</code>, or in a helper you call through a retry function, counts as safe.</p>
 			</div>
 			<div>
-				<h3>Skips strings and comments</h3>
-				<p>An error message that says <code>"call :SetAsync()"</code> won't set it off.</p>
+				<h3>Ignores strings and comments</h3>
+				<p>Text like <code>"call :SetAsync()"</code> in an error message never triggers a warning.</p>
 			</div>
 			<div>
 				<h3>Checks only when you ask</h3>
-				<p>When you edit a script, a small "New update" note tells you which one. You pick when to check again.</p>
+				<p>Edit a script and a "New update" notice tells you which one. You choose when to check again.</p>
 			</div>
 			<div>
 				<h3>Shows the safer way</h3>
-				<p>Every issue shows the risky code next to a safer version. Simple ones have a Fix it button, and <span class="undo">Ctrl+Z</span> undoes it.</p>
+				<p>Every issue has a risky-vs-safer code example, and simple ones have a Fix it button. <span class="undo">Ctrl+Z</span> undoes it.</p>
 			</div>
 			<div>
-				<h3>You're in charge</h3>
-				<p>Hide an issue, turn a check off, or add a comment:</p>
+				<h3>Lets you decide</h3>
+				<p>Hide an issue, turn a check off, or leave a comment:</p>
 				<pre><span class="c">-- shipshape: ignore D1</span>
 store:SetAsync(key, defaults)</pre>
 			</div>
@@ -364,49 +364,49 @@ store:SetAsync(key, defaults)</pre>
 <section class="trust" id="safe">
 	<div class="wrap">
 		<div class="intro">
-			<h2>Is it safe to install?</h2>
-			<p>Plugins run inside Studio, so you should know what one does before you add it. Here's exactly what Shipshape does, and how to check it yourself.</p>
+			<h2>Safe to install, and you can check that yourself</h2>
+			<p>Plugins run inside Studio, so you should know exactly what one does before you install it. Here's what Shipshape does and doesn't do, and how to check.</p>
 		</div>
 		<div class="trust-grid">
 			<div>
-				<h3>You can read all of it</h3>
-				<p>The download is plain Luau, about 2,900 lines. Open it in Studio or any text editor. Nothing is hidden or scrambled.</p>
+				<h3>Readable, not hidden</h3>
+				<p>The download is plain Luau source, about 2,500 lines. Open it in Studio or any text editor and read every line. Nothing is obfuscated.</p>
 			</div>
 			<div>
 				<h3>No internet, no outside code</h3>
-				<p>Shipshape never uses HttpService, <code>loadstring</code>, <code>require(id)</code>, InsertService, purchases or teleports. There's a test that fails if any of those ever show up.</p>
+				<p>Shipshape never uses HttpService, <code>loadstring</code>, <code>require(id)</code>, InsertService, purchases or teleports. A test runs on every change and fails the build if any of them appear.</p>
 			</div>
 			<div>
-				<h3>Doesn't touch anything until you click</h3>
-				<p>It just reads your scripts. It only edits one when you press Fix it, Fix all or Ignore here, and <span class="undo">Ctrl+Z</span> puts it back.</p>
+				<h3>Changes nothing unless you press a button</h3>
+				<p>It only reads scripts. Fix it, Fix all and Ignore here edit a script when you press them, and <span class="undo">Ctrl+Z</span> undoes it.</p>
 			</div>
 			<div>
-				<h3>The download matches the code</h3>
-				<p>The same test makes sure the file on this site is built from the public code, byte for byte. The checksum is in <a href="download/Shipshape.rbxmx.sha256">Shipshape.rbxmx.sha256</a>.</p>
+				<h3>The download matches the source</h3>
+				<p>The same test checks that the file on this site is built from the public source, byte for byte. Its SHA-256 checksum is in <a href="download/Shipshape.rbxmx.sha256">Shipshape.rbxmx.sha256</a>.</p>
 			</div>
 		</div>
-		<p class="trust-links"><a href="https://github.com/Vangeli100/shipshape/blob/main/tests/safety_check.py">Read the safety test</a> · <a href="https://github.com/Vangeli100/shipshape/actions">See it run on every update</a></p>
+		<p class="trust-links"><a href="https://github.com/Vangeli100/shipshape/blob/main/tests/safety_check.py">Read the safety test</a> · <a href="https://github.com/Vangeli100/shipshape/actions">See it pass on every change</a></p>
 	</div>
 </section>
 
 <section class="install" id="install">
 	<div class="wrap">
 		<div class="intro">
-			<h2>Install it in a minute</h2>
-			<p>It's free while it's in beta. The one-minute video shows everything.</p>
+			<h2>Install in a minute</h2>
+			<p>Shipshape is a free beta while we test it with real games. The one-minute tour shows the whole thing.</p>
 		</div>
 		<video class="tour" controls preload="none" poster="assets/tutorial-poster.jpg" width="1920" height="1080">
 			<source src="assets/tutorial.mp4" type="video/mp4">
-			<a href="assets/tutorial.mp4">Watch the one-minute video</a>
+			<a href="assets/tutorial.mp4">Watch the one-minute tour</a>
 		</video>
 		<ol class="steps">
-			<li>Download <code>Shipshape.rbxmx</code><p>One file, about 110 KB. The code is on GitHub.</p></li>
-			<li>Drop it in your Plugins folder<p>In Studio, open the Plugins tab, click Plugins Folder, and drop the file in.</p></li>
-			<li>Restart Studio and click Shipshape<p>It's in the Plugins tab. Hit Check game when you're ready.</p></li>
+			<li>Download <code>Shipshape.rbxmx</code><p>One file, about 100 KB. The source is on GitHub.</p></li>
+			<li>Put it in your Plugins folder<p>In Studio: Plugins tab › Plugins Folder, then drop the file in.</p></li>
+			<li>Restart Studio and press Shipshape<p>It's in the Plugins tab. Press Check game when you're ready.</p></li>
 		</ol>
 		<div class="cta">
 			<a class="btn btn-main" href="download/Shipshape.rbxmx" download>Download the free beta</a>
-			<a class="btn btn-ghost" href="https://github.com/Vangeli100/shipshape">See the code</a>
+			<a class="btn btn-ghost" href="https://github.com/Vangeli100/shipshape">View the source</a>
 		</div>
 	</div>
 </section>
