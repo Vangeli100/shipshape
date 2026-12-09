@@ -15,12 +15,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script>
-// Theme before first paint: saved choice, else the device setting.
+// Theme before first paint: light unless the visitor chose dark before.
 (function () {
 	var t = null;
 	try { t = localStorage.getItem("theme"); } catch (e) {}
-	if (t !== "dark" && t !== "light") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-	document.documentElement.dataset.theme = t;
+	document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
 })();
 </script>
 <style>
@@ -204,10 +203,19 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 nav ul { align-items: center; }
 .theme { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #3D5B70; background: transparent; color: #C7D5DC; cursor: pointer; padding: 0; }
 .theme:hover { color: var(--white); border-color: #7F9BAE; }
-.theme svg { width: 18px; height: 18px; }
-.theme .sun { display: none; }
-[data-theme="dark"] .theme .sun { display: block; }
-[data-theme="dark"] .theme .moon { display: none; }
+.theme svg { width: 18px; height: 18px; grid-area: 1 / 1; transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .3s; }
+.theme .sun { opacity: 0; transform: rotate(-90deg) scale(.5); }
+[data-theme="dark"] .theme .sun { opacity: 1; transform: none; }
+[data-theme="dark"] .theme .moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+@media (max-width: 960px) {
+	nav ul { display: flex; }
+	nav ul li:not(:last-child) { display: none; }
+}
+/* While switching (browsers without view transitions): colors fade instead of snapping. */
+html.theming, html.theming *, html.theming *::before, html.theming *::after {
+	transition: background-color .45s ease, color .45s ease, border-color .45s ease !important;
+}
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 /* Dark mode: the light sections turn to deep water; the navy hero and panels stay. */
 [data-theme="dark"] { color-scheme: dark; --paper: #081620; --ink: #E3EAEE; --dim: #93A6B1; --line: #1E3A4E; }
@@ -226,7 +234,6 @@ nav ul { align-items: center; }
 		<a class="brand" href="#top"><img src="assets/mark.svg" alt="">Shipshape</a>
 		<ul>
 			<li><a href="#checks">What it checks</a></li>
-			<li><a href="#honest">What it can't</a></li>
 			<li><a href="#safe">Is it safe?</a></li>
 			<li><a href="#install">Install</a></li>
 			<li><a href="https://github.com/Vangeli100/shipshape">GitHub</a></li>
@@ -314,32 +321,6 @@ nav ul { align-items: center; }
 			</div>
 		</div>
 		<div class="legend"><span style="--c:var(--high)">High</span><span style="--c:var(--medium)">Medium</span><span style="--c:var(--low)">Low</span></div>
-	</div>
-</section>
-
-<section class="honest" id="honest">
-	<div class="wrap">
-		<div class="intro">
-			<h2>Honest about what it can't see</h2>
-			<p>Shipshape reads your code. It doesn't play your game, so a high score means none of its checks matched, not that your game has no bugs. It says so in the plugin too.</p>
-		</div>
-		<div class="honest-grid">
-			<div class="panel">
-				<h3>Still do these yourself</h3>
-				<ul class="cant">
-					<li><b>Play with more than one player</b>Test › Clients and Servers. Trading, saving and remotes often break only then.</li>
-					<li><b>Try it on a phone screen</b>Test › Device emulator. Check that buttons fit and can be tapped.</li>
-					<li><b>Watch the Output while you play</b>Errors there, or in the Developer Console (F9), are bugs Shipshape can't see.</li>
-					<li><b>Walk through every purchase</b>Read your ProcessReceipt once more: grant, save, then return PurchaseGranted.</li>
-				</ul>
-			</div>
-			<div class="panel">
-				<h3>How the score works</h3>
-				<div class="formula">100<br><em>− 15</em> per high issue<br><u>− 6</u> per medium issue<br>− up to 10 for low issues</div>
-				<p>Issues you hide, and checks you turn off, don't count. Nothing is hidden from the number.</p>
-				<p><b>Suggestions never change the score.</b> When your code gives a reason, Shipshape points you to free tools like ProfileStore for player data or the t library for checking remote arguments, and says exactly what it saw.</p>
-			</div>
-		</div>
 	</div>
 </section>
 
@@ -573,11 +554,29 @@ new IntersectionObserver((entries, obs) => {
 		btn.setAttribute("aria-label", dark ? "Light mode" : "Dark mode");
 		btn.title = dark ? "Light mode" : "Dark mode";
 	}
-	btn.addEventListener("click", function () {
-		var t = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-		document.documentElement.dataset.theme = t;
+	var root = document.documentElement;
+	var still = matchMedia("(prefers-reduced-motion: reduce)");
+	function apply(t) {
+		root.dataset.theme = t;
 		try { localStorage.setItem("theme", t); } catch (e) {}
 		sync();
+	}
+	btn.addEventListener("click", function () {
+		var t = root.dataset.theme === "dark" ? "light" : "dark";
+		if (still.matches) { apply(t); return; }
+		if (document.startViewTransition) {
+			var r = btn.getBoundingClientRect();
+			var x = r.left + r.width / 2, y = r.top + r.height / 2;
+			var end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+			document.startViewTransition(function () { apply(t); }).ready.then(function () {
+				root.animate({ clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + end + "px at " + x + "px " + y + "px)"] },
+					{ duration: 650, easing: "cubic-bezier(.4,0,.2,1)", pseudoElement: "::view-transition-new(root)" });
+			});
+		} else {
+			root.classList.add("theming");
+			apply(t);
+			setTimeout(function () { root.classList.remove("theming"); }, 500);
+		}
 	});
 	sync();
 	document.querySelectorAll(".undo").forEach(function (el) { el.textContent = UNDO; });
