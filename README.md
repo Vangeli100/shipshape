@@ -38,12 +38,13 @@ These are pattern checks, not a full code review. A clean score doesn't make a g
 ## Plugin features
 - Score with a verdict: *Ready to launch*, *Fix these before launch*, or *Not safe to launch yet*.
 - Filter by severity, search issues, open the script at the line, **Fix it** for quick-fixable issues (undo with Ctrl+Z).
-- Auto-check: re-checks 1.5 s after you stop typing. Reads unsaved editor text.
+- Checks only when you press Check. If scripts change afterwards, a **New update** notice says which, with a Check again button. Reads unsaved editor text.
+- Loading bar, animated score and gauge, toasts that confirm each action.
 - **Why?** shows a risky vs safer code example for each issue.
 - **Ignore here** adds `-- shipshape: ignore RULE` above the line for you. **Hide** hides an issue for that script without touching code.
 - **Rules** page: turn checks on or off per place.
 - **New** tag on issues since the last check, plus the score change.
-- **More** menu: check selected scripts only, group by script, compact view, export report, unhide everything.
+- **More** menu: check selected scripts only, group by script, compact view, check while typing (off by default), export report, unhide everything.
 - Bindable shortcuts: File > Advanced > Customize Shortcuts, search "Shipshape".
 - Export a text report (a temporary ModuleScript in ServerStorage that is never saved with the place).
 - Follows the Studio light or dark theme.

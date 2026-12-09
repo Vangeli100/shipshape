@@ -1,4 +1,19 @@
 # Changelog
+## 0.4.0 (2026-12-08)
+
+New look, and Shipshape no longer checks on its own.
+
+- **No automatic checks.** Shipshape checks only when you press Check (or a shortcut). When a script is edited, added or removed after a check, a **"New update: PlayerData was edited"** notice slides in with a Check again button, and the Check button gets a dot. Checking while you type is still in More, off by default.
+- **Start screen** with the Shipshape mark instead of checking as soon as the window opens.
+- **Loading and animation:** a sweeping bar while checking, the score counts up to its new value, the gauge fills in the verdict colour, and results fade in one after another.
+- **Toasts** confirm actions: "Fixed P1 in PlayerData. Score 20 → 22. Ctrl+Z undoes it."
+- Cards: NEW and 1-click fix badges, Fix it first, hidden issues drawn faded, smooth hover.
+- Rules page uses on/off switches.
+- Search has a clear button. Buttons wrap on narrow windows.
+- Hiding or unhiding an issue updates the score straight away.
+- Fixed: "New" tags were lost after Fix it. Re-checks you trigger with Fix it, Ignore here or a rule switch keep the same "new since" baseline.
+- **Tested in Roblox Studio (2026-12-08):** the plugin loaded without errors in a fresh place and showed the start screen without checking. The Studio window was on another Space, so the buttons couldn't be clicked by hand. Instead the real plugin code ran in the place with a stand-in plugin object, and screenshots confirmed the check, count-up, notice on a newly added script, NEW badge, Why? examples, faded hidden issue, Fix it with toast (`wait(1)` → `task.wait(1)`) and the Rules switches.
+
 ## 0.3.0 (2026-12-08)
 
 Quality-of-life update.

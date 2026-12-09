@@ -207,7 +207,7 @@ footer .brand { color: var(--hull); font-size: 26px; }
 					<ul class="findings" id="findings">
 						<li class="empty">Press “Check game” to run Shipshape on the sample.</li>
 					</ul>
-					<p class="honest">These are Shipshape v0.3’s real results. The sample game and its fixed copy are in the repo’s <code>tests/fixtures</code> folder, and a test checks that this demo matches.</p>
+					<p class="honest">These are Shipshape v0.4’s real results. The sample game and its fixed copy are in the repo’s <code>tests/fixtures</code> folder, and a test checks that this demo matches.</p>
 				</div>
 			</div>
 		</div>
@@ -283,8 +283,8 @@ footer .brand { color: var(--hull); font-size: 26px; }
 					<p>Press <strong>Why?</strong> on any warning to see the risky code next to a safer version you can copy.</p>
 				</div>
 				<div>
-					<h3>Keeps up while you type</h3>
-					<p>It re-checks a moment after you stop typing, tags anything new since the last check, and can check just the scripts you selected.</p>
+					<h3>Tells you when something changed</h3>
+					<p>It never checks behind your back. Edit a script and a “New update” notice tells you which one, so you can check again when you’re ready. New issues get a NEW tag.</p>
 				</div>
 				<div>
 					<h3>Lets you decide</h3>
@@ -318,7 +318,7 @@ store:SetAsync(key, defaults)</pre>
 </footer>
 
 <script>
-// Shipshape v0.3 results on tests/fixtures/sample (6 scripts). tests/run_fixtures.py keeps this list honest.
+// Shipshape v0.4 results on tests/fixtures/sample (6 scripts). tests/run_fixtures.py keeps this list honest.
 const FINDINGS = [
 	{ sev: "high", rule: "D2", t: "GetAsync isn't wrapped in pcall", where: "PlayerData  line 6", fix: "Wrap it in pcall and retry, or use ProfileStore." },
 	{ sev: "high", rule: "D2", t: "SetAsync isn't wrapped in pcall", where: "PlayerData  line 12", fix: "Wrap it in pcall and retry, or use ProfileStore." },
