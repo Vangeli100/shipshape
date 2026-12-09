@@ -34,7 +34,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.4.0"
+Rules.VERSION = "0.5.0"
 
 -- Lexing ---------------------------------------------------------------------
 

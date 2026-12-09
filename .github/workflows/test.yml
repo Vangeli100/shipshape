@@ -12,3 +12,5 @@ jobs:
       - run: cd tests && luau run.luau
       - run: python3 tests/run_fixtures.py
       - run: python3 tools/build_plugin.py
+      - name: Safety check (no web requests, outside code, purchases or teleports; download matches source)
+        run: python3 tests/safety_check.py

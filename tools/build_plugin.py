@@ -1,10 +1,11 @@
 from __future__ import annotations
 """Build Shipshape.rbxmx (a Roblox model file Studio loads as a local plugin) from src/.
 
-Usage: python3 tools/build_plugin.py [--install]
+Usage: python3 tools/build_plugin.py [--install] [--publish]
   --install  also copy it into ~/Documents/Roblox/Plugins (backs up any existing copy first)
+  --publish  also copy it to docs/download/ for the website, with a .sha256 checksum file
 """
-import pathlib, shutil, sys, time
+import hashlib, pathlib, shutil, sys, time
 from xml.sax.saxutils import escape
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -41,6 +42,12 @@ def build() -> pathlib.Path:
 if __name__ == "__main__":
     out = build()
     print("built", out.relative_to(ROOT), out.stat().st_size, "bytes")
+    if "--publish" in sys.argv:
+        pub = ROOT / "docs" / "download" / "Shipshape.rbxmx"
+        shutil.copy2(out, pub)
+        digest = hashlib.sha256(out.read_bytes()).hexdigest()
+        pub.with_name("Shipshape.rbxmx.sha256").write_text(f"{digest}  Shipshape.rbxmx\n")
+        print("published", pub.relative_to(ROOT), "sha256", digest)
     if "--install" in sys.argv:
         dest = pathlib.Path.home() / "Documents" / "Roblox" / "Plugins" / "Shipshape.rbxmx"
         if dest.exists():

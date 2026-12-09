@@ -1,3 +1,4 @@
 dist/
 *.rbxmx.bak
 .DS_Store
+.impeccable/

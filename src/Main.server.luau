@@ -60,8 +60,10 @@ local P = palette()
 -- Motion -----------------------------------------------------------------------------------
 local QUICK = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local SMOOTH = TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local motionOn = plugin:GetSetting("motion") ~= false -- Settings › Animations
+local INSTANT = TweenInfo.new(0)
 local function tween(obj: Instance, info: TweenInfo, props: { [string]: any })
-	local t = TweenService:Create(obj, info, props)
+	local t = TweenService:Create(obj, if motionOn then info else INSTANT, props)
 	t:Play()
 	return t
 end
@@ -81,6 +83,10 @@ local hidden: { [string]: boolean } = setting("hidden", {})
 local autoCheck: boolean = setting("autoCheckWhileTyping", false) -- off unless you turn it on
 local groupByScript: boolean = setting("groupByScript", false)
 local compact: boolean = setting("compact", false)
+local showSuggestions: boolean = setting("showSuggestions", true)
+local showChecklist: boolean = setting("showChecklist", true)
+local showHidden: boolean = setting("showHidden", false)
+local tab: string = setting("tab", "issues") -- "issues" | "checks" | "settings"
 local function disabledRules(): { [string]: boolean }
 	return setting("disabled:" .. placeKey(), {})
 end
@@ -284,37 +290,46 @@ end
 -- Layout ----------------------------------------------------------------------------------------------
 local root = new("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ClipsDescendants = true, Parent = widget })
 
-local header = new("Frame", { Size = UDim2.new(1, 0, 0, 106), BackgroundTransparency = 1, Parent = root },
-	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 12) }) })
-local scoreTile = new("Frame", { Size = UDim2.fromOffset(76, 60), BackgroundColor3 = BRAND.safe, BackgroundTransparency = 1, Parent = header }, { corner(12) })
-local scoreLabel = label({ Size = UDim2.fromScale(1, 1), FontFace = FONT_BLACK, TextSize = 40, Text = "", TextXAlignment = Enum.TextXAlignment.Center, Parent = scoreTile })
-local verdict = label({ Position = UDim2.fromOffset(90, 4), Size = UDim2.new(1, -90, 0, 22), FontFace = FONT_BOLD, TextSize = 18,
+local header = new("Frame", { Size = UDim2.new(1, 0, 0, 78), BackgroundTransparency = 1, Parent = root },
+	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 14) }) })
+local scoreTile = new("Frame", { Size = UDim2.fromOffset(64, 52), BackgroundColor3 = BRAND.safe, BackgroundTransparency = 1, Parent = header }, { corner(12) })
+local scoreLabel = label({ Size = UDim2.fromScale(1, 1), FontFace = FONT_BLACK, TextSize = 34, Text = "", TextXAlignment = Enum.TextXAlignment.Center, Parent = scoreTile })
+local verdict = label({ Position = UDim2.fromOffset(78, 3), Size = UDim2.new(1, -196, 0, 22), FontFace = FONT_BOLD, TextSize = 17,
 	Text = "Ready when you are", TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = header })
-local summary = label({ Position = UDim2.fromOffset(90, 28), Size = UDim2.new(1, -90, 0, 36), TextSize = 13,
+local summary = label({ Position = UDim2.fromOffset(78, 26), Size = UDim2.new(1, -196, 0, 30), TextSize = 12,
 	TextYAlignment = Enum.TextYAlignment.Top, Text = "", Parent = header })
-
-local actions = hlist(header, { Position = UDim2.fromOffset(0, 66), Size = UDim2.new(1, 0, 0, 30) })
-local scanButton = pillButton("Check game", true, actions)
-scanButton.LayoutOrder = 1
-local rulesButton = pillButton("Rules", false, actions)
-rulesButton.LayoutOrder = 2
-local moreButton = pillButton("More", false, actions)
-moreButton.LayoutOrder = 3
+local scanButton = pillButton("Check game", true, header, 32)
+scanButton.AnchorPoint = Vector2.new(1, 0)
+scanButton.Position = UDim2.new(1, 0, 0, 10)
 
 -- Score gauge: fills to the score; slides back and forth while a check runs.
-local gauge = new("Frame", { Position = UDim2.new(0, 14, 0, 106), Size = UDim2.new(1, -28, 0, 4), BorderSizePixel = 0, ClipsDescendants = true, Parent = root },
+local gauge = new("Frame", { Position = UDim2.new(0, 14, 0, 78), Size = UDim2.new(1, -28, 0, 4), BorderSizePixel = 0, ClipsDescendants = true, Parent = root },
 	{ corner(2) })
 local gaugeFill = new("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0, Parent = gauge }, { corner(2) })
 
-local filterBar = hlist(root, { Position = UDim2.fromOffset(14, 120), Size = UDim2.new(1, -28, 0, 28) })
+-- Tabs: Issues / Checks / Settings, with an underline that slides to the open tab.
+local TAB_Y = 88 -- moved down by layout() when the window is narrow
+local tabBar = new("Frame", { Position = UDim2.fromOffset(14, TAB_Y), Size = UDim2.new(1, -28, 0, 32), BackgroundTransparency = 1, Parent = root },
+	{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }) })
+local tabLine = new("Frame", { Position = UDim2.fromOffset(0, TAB_Y + 31), Size = UDim2.new(1, 0, 0, 1), BorderSizePixel = 0, Parent = root })
+local tabMarker = new("Frame", { Position = UDim2.fromOffset(14, TAB_Y + 29), Size = UDim2.fromOffset(40, 3), BorderSizePixel = 0, ZIndex = 2, Parent = root }, { corner(2) })
+local tabButtons: { [string]: TextButton } = {}
+for i, id in { "issues", "checks", "settings" } do
+	tabButtons[id] = new("TextButton", { LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 30), BackgroundTransparency = 1,
+		FontFace = FONT_BOLD, TextSize = 14, Text = "", Parent = tabBar })
+end
+
+local filterBar = hlist(root, { Position = UDim2.fromOffset(14, 130), Size = UDim2.new(1, -28, 0, 28) })
 local search = new("TextBox", {
-	Position = UDim2.fromOffset(14, 154), Size = UDim2.new(1, -28, 0, 28), FontFace = FONT, TextSize = 14, Text = "",
+	Position = UDim2.fromOffset(14, 164), Size = UDim2.new(1, -28, 0, 28), FontFace = FONT, TextSize = 14, Text = "",
 	PlaceholderText = "Search issues or scripts…", ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, Parent = root,
 }, { corner(6), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 30) }), new("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
 local clearSearch = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 24, 0.5, 0), Size = UDim2.fromOffset(22, 22),
 	BackgroundTransparency = 1, FontFace = FONT_BOLD, TextSize = 16, Text = "×", Visible = false, Parent = search })
 
-local LIST_TOP = 190
+local LIST_TOP = 200
+local PAGE_TOP = 130
+local narrow = false -- Checks and Settings start right under the tabs
 local function scroller(top: number)
 	return new("ScrollingFrame", {
 		Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top - 32), BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -323,8 +338,10 @@ local function scroller(top: number)
 	     new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 12), PaddingTop = UDim.new(0, 2) }) })
 end
 local list = scroller(LIST_TOP)
-local rulesView = scroller(120)
+local rulesView = scroller(PAGE_TOP)
 rulesView.Visible = false
+local settingsView = scroller(PAGE_TOP)
+settingsView.Visible = false
 
 -- "Scripts changed" notice: slides down over the top of the list.
 local noticeClip = new("Frame", { Position = UDim2.fromOffset(0, LIST_TOP - 2), Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1,
@@ -337,6 +354,37 @@ local noticeText = label({ Position = UDim2.fromOffset(28, 0), Size = UDim2.new(
 	TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 6, Text = "", Parent = notice })
 label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Size = UDim2.new(0, 100, 1, 0), FontFace = FONT_BOLD, TextSize = 13,
 	TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = BRAND.medium, ZIndex = 6, Text = "Check again", Parent = notice })
+
+-- Narrow windows (under 360 px) put Check game on its own row so the verdict has room.
+local function layout()
+	narrow = root.AbsoluteSize.X > 0 and root.AbsoluteSize.X < 360
+	local push = if narrow then 40 else 0
+	header.Size = UDim2.new(1, 0, 0, 78 + push)
+	if narrow then
+		scanButton.AnchorPoint = Vector2.new(0, 0)
+		scanButton.AutomaticSize = Enum.AutomaticSize.None
+		scanButton.Size = UDim2.new(1, 0, 0, 32)
+		scanButton.Position = UDim2.fromOffset(0, 62)
+	else
+		scanButton.AnchorPoint = Vector2.new(1, 0)
+		scanButton.AutomaticSize = Enum.AutomaticSize.X
+		scanButton.Size = UDim2.fromOffset(0, 32)
+		scanButton.Position = UDim2.new(1, 0, 0, 10)
+	end
+	gauge.Position = UDim2.new(0, 14, 0, 78 + push)
+	TAB_Y = 88 + push
+	tabBar.Position = UDim2.fromOffset(14, TAB_Y)
+	tabLine.Position = UDim2.fromOffset(0, TAB_Y + 31)
+	filterBar.Position = UDim2.fromOffset(14, 130 + push)
+	search.Position = UDim2.fromOffset(14, 164 + push)
+	LIST_TOP = 200 + push
+	PAGE_TOP = 130 + push
+	for _, v in { rulesView, settingsView } do
+		v.Position = UDim2.fromOffset(0, PAGE_TOP)
+		v.Size = UDim2.new(1, 0, 1, -PAGE_TOP - 32)
+	end
+	noticeClip.Position = UDim2.fromOffset(0, LIST_TOP - 2)
+end
 
 -- Toast: short confirmation after an action, slides up from the bottom.
 local toast = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 8), Size = UDim2.new(1, -28, 0, 0),
@@ -354,8 +402,6 @@ local showHiddenButton = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Po
 local report = nil
 local scope = "game" -- or "selection"
 local filter = "all"
-local showHidden = false
-local showRules = false
 local busy = false
 local animateNext = false -- fade cards in on the next render (after a check)
 local lastChecked = 0
@@ -467,7 +513,7 @@ local function refreshNotice()
 		first = first or path
 	end
 	local how = if first then changed[first] else "edited"
-	if n == 0 or not report or showRules then
+	if n == 0 or not report or tab ~= "issues" then
 		if noticePulse then
 			noticePulse:Cancel()
 			noticePulse = nil
@@ -565,6 +611,49 @@ local function editScript(f, name: string, transform: (string) -> string?, done:
 	local after = shownScore
 	local change = if after ~= before then ("  Score %d → %d."):format(before, after) else ""
 	showToast(done .. "." .. change .. "  Ctrl+Z undoes it.", BRAND.safe)
+end
+
+-- Applies every 1-click fix in one undo step.
+local function fixAll(fixes)
+	local byPath, scripts = {}, 0
+	for _, f in fixes do
+		if not byPath[f.path] then
+			byPath[f.path] = {}
+			scripts += 1
+		end
+		byPath[f.path][f.fixable] = true
+	end
+	local before = shownScore
+	ignoreChangesUntil = os.clock() + 1
+	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: fix all")
+	local failed = 0
+	for path, kinds in byPath do
+		local inst = instancesByPath[path]
+		local ok = inst and pcall(function()
+			ScriptEditorService:UpdateSourceAsync(inst, function(old)
+				local src = old
+				for kind in kinds do
+					src = Rules.quickFix(src, kind) or src
+				end
+				return src
+			end)
+		end)
+		if not ok then
+			failed += 1
+		end
+	end
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+	end
+	ignoreChangesUntil = os.clock() + 1
+	run(scope, true)
+	local after = shownScore
+	local change = if after ~= before then ("  Score %d → %d."):format(before, after) else ""
+	local text = ("Fixed %d issue%s in %d script%s.%s  Ctrl+Z undoes it."):format(#fixes, if #fixes == 1 then "" else "s", scripts, if scripts == 1 then "" else "s", change)
+	if failed > 0 then
+		text ..= (" %d script%s couldn't be changed."):format(failed, if failed == 1 then "" else "s")
+	end
+	showToast(text, if failed > 0 then BRAND.medium else BRAND.safe)
 end
 
 local function openScript(f)
@@ -776,79 +865,256 @@ local function emptyState()
 	go.Activated:Connect(function()
 		run("game")
 	end)
-	local tip = autoLabel(5, "Tip: select scripts in the Explorer, then More › Check selected scripts only.", FONT, 12, P.dim, box)
+	local tip = autoLabel(5, "To check only some scripts, select them in the Explorer, then Settings › Check selected scripts.", FONT, 12, P.dim, box)
 	tip.TextXAlignment = Enum.TextXAlignment.Center
 end
 
-local function renderRules()
-	for _, c in rulesView:GetChildren() do
+local function clear(frame: Instance)
+	for _, c in frame:GetChildren() do
 		if c:IsA("GuiObject") then
 			c:Destroy()
 		end
 	end
+end
+
+-- A settings row: title, a line of explanation, and a switch (or a button) on the right.
+local function settingRow(order: number, parent: Instance, title: string, desc: string?, on: boolean?, onChange: ((boolean) -> ())?, buttonText: string?)
+	local row = new("TextButton", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = P.card, Text = "", AutoButtonColor = false, Parent = parent }, {
+		corner(8), new("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
+	local text = new("Frame", { Size = UDim2.new(1, -86, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = row },
+		{ new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	autoLabel(1, title, FONT_BOLD, 14, P.text, text)
+	if desc then
+		autoLabel(2, desc, FONT, 12, P.dim, text)
+	end
+	if buttonText then
+		local b = pillButton(buttonText, false, row, 26)
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.fromScale(1, 0.5)
+		b.Activated:Connect(function()
+			if onChange then
+				onChange(true)
+			end
+		end)
+		return row
+	end
+	hoverable(row, function()
+		return P.card
+	end, function()
+		return P.cardHover
+	end)
+	local track = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromScale(1, 0.5), Size = UDim2.fromOffset(36, 20),
+		BackgroundColor3 = if on then BRAND.safe else P.button, Parent = row }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local knob = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, if on then 18 else 2, 0.5, 0), Size = UDim2.fromOffset(16, 16),
+		BackgroundColor3 = BRAND.white, Parent = track }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local state = on == true
+	row.Activated:Connect(function()
+		state = not state
+		tween(knob, QUICK, { Position = UDim2.new(0, if state then 18 else 2, 0.5, 0) })
+		tween(track, QUICK, { BackgroundColor3 = if state then BRAND.safe else P.button })
+		if onChange then
+			task.delay(if motionOn then 0.16 else 0, onChange, state)
+		end
+	end)
+	return row
+end
+
+local function sectionTitle(order: number, parent: Instance, title: string, note: string?)
+	local box = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = parent },
+		{ new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }), new("UIPadding", { PaddingTop = UDim.new(0, if order > 1 then 12 else 2), PaddingBottom = UDim.new(0, 2) }) })
+	autoLabel(1, title, FONT_BOLD, 15, P.text, box)
+	if note then
+		autoLabel(2, note, FONT, 12, P.dim, box)
+	end
+end
+
+local function renderRules()
+	clear(rulesView)
 	local off = disabledRules()
-	autoLabel(0, "Turn checks on or off for this place. Turned-off checks don't count towards the score.", FONT, 13, P.dim, rulesView)
+	local offCount = 0
+	for _ in off do
+		offCount += 1
+	end
+	sectionTitle(1, rulesView, ("%d of %d checks on"):format(#Rules.RULES - offCount, #Rules.RULES),
+		"For this place only. Turned-off checks don't count towards the score. Right-click a check to see risky and safer code.")
 	local group = nil
-	for i, r in Rules.RULES do
+	local order = 1
+	for _, r in Rules.RULES do
 		if r.group ~= group then
 			group = r.group
-			autoLabel(i * 2, group, FONT_BOLD, 15, P.text, rulesView)
+			order += 1
+			autoLabel(order, group, FONT_BOLD, 13, P.dim, rulesView)
 		end
+		order += 1
 		local on = not off[r.id]
-		local row = new("TextButton", { LayoutOrder = i * 2 + 1, Size = UDim2.new(1, 0, 0, 32), BackgroundColor3 = P.card,
-			Text = "", Parent = rulesView }, { corner(6) })
-		hoverable(row, function()
-			return P.card
-		end, function()
-			return P.cardHover
+		local row = settingRow(order, rulesView, r.id .. "  " .. r.name, nil, on, function(now)
+			local cur = disabledRules()
+			cur[r.id] = if now then nil else true
+			plugin:SetSetting("disabled:" .. placeKey(), cur)
+			renderRules()
+			if report then
+				run(scope, true)
+			end
 		end)
-		label({ Position = UDim2.fromOffset(10, 0), Size = UDim2.new(1, -70, 1, 0), FontFace = FONT, TextSize = 13, TextWrapped = false,
-			TextTruncate = Enum.TextTruncate.AtEnd, TextColor3 = if on then P.text else P.dim, Text = r.id .. "   " .. r.name, Parent = row })
-		-- switch
-		local track = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(34, 18),
-			BackgroundColor3 = if on then BRAND.safe else P.button, Parent = row }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		local knob = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, if on then 18 else 2, 0.5, 0), Size = UDim2.fromOffset(14, 14),
-			BackgroundColor3 = BRAND.white, Parent = track }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		row.Activated:Connect(function()
-			local now = disabledRules()
-			now[r.id] = if on then true else nil
-			plugin:SetSetting("disabled:" .. placeKey(), now)
-			tween(knob, QUICK, { Position = UDim2.new(0, if on then 2 else 18, 0.5, 0) })
-			tween(track, QUICK, { BackgroundColor3 = if on then P.button else BRAND.safe })
-			task.delay(0.16, function()
-				renderRules()
-				if report then
-					run(scope, true)
-				end
-			end)
+		row.MouseButton2Click:Connect(function()
+			expanded["rule:" .. r.id] = not expanded["rule:" .. r.id] or nil
+			renderRules()
 		end)
+		if expanded["rule:" .. r.id] then
+			order += 1
+			local box = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = rulesView },
+				{ new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+			codeBlock(1, "Risky", r.bad, BRAND.high, box)
+			codeBlock(2, "Safer", r.good, BRAND.safe, box)
+		end
 	end
+	if offCount > 0 then
+		order += 1
+		settingRow(order, rulesView, "Turn every check back on", nil, nil, function()
+			plugin:SetSetting("disabled:" .. placeKey(), {})
+			renderRules()
+			if report then
+				run(scope, true)
+			end
+		end, "Turn on")
+	end
+end
+
+local exportReport, setTab -- defined below
+local function renderSettings()
+	clear(settingsView)
+	local order = 0
+	local function o()
+		order += 1
+		return order
+	end
+	local function save(key: string, value: any)
+		plugin:SetSetting(key, value)
+	end
+	sectionTitle(o(), settingsView, "Checking")
+	settingRow(o(), settingsView, "Check again while I type", "Off: you get a New update notice and choose when to check.", autoCheck, function(v)
+		autoCheck = v
+		save("autoCheckWhileTyping", v)
+	end)
+	settingRow(o(), settingsView, "Check selected scripts", "Checks only what's selected in the Explorer, once.", nil, function()
+		setTab("issues")
+		run("selection")
+	end, "Check")
+
+	sectionTitle(o(), settingsView, "Results")
+	settingRow(o(), settingsView, "Group issues by script", nil, groupByScript, function(v)
+		groupByScript = v
+		save("groupByScript", v)
+	end)
+	settingRow(o(), settingsView, "Compact cards", "Title and place only. Open a card to fix it.", compact, function(v)
+		compact = v
+		save("compact", v)
+	end)
+	settingRow(o(), settingsView, "Show suggestions", "Tips like ProfileStore, based on your code. They never change the score.", showSuggestions, function(v)
+		showSuggestions = v
+		save("showSuggestions", v)
+	end)
+	settingRow(o(), settingsView, "Show the “can't check” list", "Things to test yourself, like playing with more than one player.", showChecklist, function(v)
+		showChecklist = v
+		save("showChecklist", v)
+	end)
+	settingRow(o(), settingsView, "Show hidden issues", "Drawn faded. They still don't count.", showHidden, function(v)
+		showHidden = v
+		save("showHidden", v)
+	end)
+	settingRow(o(), settingsView, "Animations", "Fades, slides and the score count-up.", motionOn, function(v)
+		motionOn = v
+		save("motion", v)
+	end)
+
+	sectionTitle(o(), settingsView, "Tools")
+	settingRow(o(), settingsView, "Export report", "Opens a text report you can copy. It's never saved with your place.", nil, function()
+		exportReport()
+	end, "Export")
+	local hiddenCount = 0
+	for _ in hidden do
+		hiddenCount += 1
+	end
+	if hiddenCount > 0 then
+		settingRow(o(), settingsView, "Unhide every issue", ("%d hidden across all places."):format(hiddenCount), nil, function()
+			table.clear(hidden)
+			save("hidden", hidden)
+			rescore()
+			renderSettings()
+			showToast("Every hidden issue is back.", nil)
+		end, "Unhide")
+	end
+	settingRow(o(), settingsView, "Forget this place's last score", "The ▲▼ change after your next check starts fresh.", nil, function()
+		save("lastScore:" .. placeKey(), nil)
+		showToast("Score history cleared for this place.", nil)
+	end, "Forget")
+	settingRow(o(), settingsView, "Reset settings", "Switches go back to how they started. Hidden issues stay hidden.", nil, function()
+		for _, key in { "autoCheckWhileTyping", "groupByScript", "compact", "showSuggestions", "showChecklist", "showHidden", "motion" } do
+			save(key, nil)
+		end
+		autoCheck, groupByScript, compact, showSuggestions, showChecklist, showHidden, motionOn = false, false, false, true, true, false, true
+		renderSettings()
+		showToast("Settings reset.", nil)
+	end, "Reset")
+
+	sectionTitle(o(), settingsView, "About")
+	autoLabel(o(), ("Shipshape %s, a free plugin by Socket Studio. It reads your scripts only when you check, makes no web requests and never uploads your code. The source is public on GitHub: AxorinDev/shipshape."):format(Rules.VERSION),
+		FONT, 12, P.dim, settingsView)
+	autoLabel(o(), "Shortcuts: File › Advanced › Customize Shortcuts, then search “Shipshape”.", FONT, 12, P.dim, settingsView)
 end
 
 function render()
 	P = palette()
+	layout()
 	root.BackgroundColor3 = P.bg
 	gauge.BackgroundColor3 = P.track
 	search.BackgroundColor3, search.TextColor3, search.PlaceholderColor3 = P.card, P.text, P.dim;
 	(search:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = P.border
 	clearSearch.TextColor3 = P.dim
 	clearSearch.Visible = search.Text ~= ""
-	for _, b in { moreButton, rulesButton } do
-		b.BackgroundColor3, b.TextColor3 = P.button, P.buttonText
-	end
+	tabLine.BackgroundColor3 = P.border
+	tabMarker.BackgroundColor3 = P.accent
 	scanButton.BackgroundColor3, scanButton.TextColor3 = P.accent, P.accentText
 	notice.BackgroundColor3 = P.card;
 	(notice:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = BRAND.medium
 	noticeText.TextColor3 = P.text
-	rulesButton.Text = if showRules then "Back" else "Rules"
 	verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
 
-	rulesView.Visible = showRules
-	list.Visible = not showRules
-	filterBar.Visible = report ~= nil and not showRules
-	search.Visible = report ~= nil and not showRules
-	if showRules then
+	local onIssues = tab == "issues"
+	rulesView.Visible = tab == "checks"
+	settingsView.Visible = tab == "settings"
+	list.Visible = onIssues
+	filterBar.Visible = report ~= nil and onIssues
+	search.Visible = report ~= nil and onIssues
+	list.Position = UDim2.fromOffset(0, if report then LIST_TOP else PAGE_TOP)
+	list.Size = UDim2.new(1, 0, 1, -(if report then LIST_TOP else PAGE_TOP) - 32)
+	local visibleCount = 0
+	if report then
+		for _, f in report.findings do
+			if not hidden[hideKey(f)] then
+				visibleCount += 1
+			end
+		end
+	end
+	local offNow = 0
+	for _ in disabledRules() do
+		offNow += 1
+	end
+	tabButtons.issues.Text = if report then ("Issues  %d"):format(visibleCount) else "Issues"
+	tabButtons.checks.Text = if offNow > 0 then ("Checks  %d/%d"):format(#Rules.RULES - offNow, #Rules.RULES) else "Checks"
+	tabButtons.settings.Text = "Settings"
+	for id, b in tabButtons do
+		b.TextColor3 = if id == tab then P.text else P.dim
+	end
+	task.defer(function()
+		local b = tabButtons[tab]
+		tween(tabMarker, SMOOTH, { Position = UDim2.fromOffset(b.AbsolutePosition.X - root.AbsolutePosition.X, TAB_Y + 29), Size = UDim2.fromOffset(b.AbsoluteSize.X, 3) })
+	end)
+	if tab == "checks" then
 		renderRules()
+	elseif tab == "settings" then
+		renderSettings()
 	end
 
 	for _, c in list:GetChildren() do
@@ -859,14 +1125,14 @@ function render()
 	if not report then
 		scoreLabel.Text = ""
 		scoreTile.BackgroundTransparency = 1
-		verdict.Position, summary.Position = UDim2.fromOffset(0, 4), UDim2.fromOffset(0, 28)
-		verdict.Size, summary.Size = UDim2.new(1, 0, 0, 22), UDim2.new(1, 0, 0, 36)
+		verdict.Position, summary.Position = UDim2.fromOffset(0, 3), UDim2.fromOffset(0, 26)
+		verdict.Size, summary.Size = UDim2.new(1, if narrow then 0 else -118, 0, 22), UDim2.new(1, if narrow then 0 else -118, 0, 30)
 		verdict.Text = "Ready when you are"
 		summary.Text = "Press Check game to start."
 		gaugeFill.Size = UDim2.fromScale(0, 1)
 		footer.Text = "Shortcuts: File › Advanced › Customize Shortcuts › “Shipshape”."
 		showHiddenButton.Visible = false
-		if not showRules then
+		if onIssues then
 			emptyState()
 		end
 		return
@@ -893,8 +1159,8 @@ function render()
 		})
 	end
 
-	verdict.Position, summary.Position = UDim2.fromOffset(90, 4), UDim2.fromOffset(90, 28)
-	verdict.Size, summary.Size = UDim2.new(1, -90, 0, 22), UDim2.new(1, -90, 0, 36)
+	verdict.Position, summary.Position = UDim2.fromOffset(78, 3), UDim2.fromOffset(78, 26)
+	verdict.Size, summary.Size = UDim2.new(1, if narrow then -78 else -196, 0, 22), UDim2.new(1, if narrow then -78 else -196, 0, 30)
 	local v = verdictFor(shownScore)
 	verdict.Text = v.text
 	local what = if scope == "selection" then ("%d selected script%s"):format(report.scanned, if report.scanned == 1 then "" else "s")
@@ -911,6 +1177,26 @@ function render()
 		if fresh > 0 then ("\n%d new since last check"):format(fresh) else "")
 
 	local order, shown, animated = 0, 0, 0
+	local fixes = {}
+	for _, f in report.findings do
+		if f.fixable and not hidden[hideKey(f)] and visible(f) then
+			table.insert(fixes, f)
+		end
+	end
+	if #fixes >= 2 then
+		order += 1
+		local bar = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 40), BackgroundColor3 = P.card, Parent = list }, {
+			corner(8), new("UIStroke", { Color = BRAND.safe, Transparency = 0.5, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 6) }) })
+		label({ Size = UDim2.new(1, -90, 1, 0), FontFace = FONT_BOLD, TextSize = 13, TextColor3 = P.text, TextWrapped = false,
+			TextTruncate = Enum.TextTruncate.AtEnd, Text = ("%d issues can be fixed in one click"):format(#fixes), Parent = bar })
+		local b = pillButton("Fix all", true, bar, 28)
+		b.AnchorPoint = Vector2.new(1, 0.5)
+		b.Position = UDim2.fromScale(1, 0.5)
+		b.Activated:Connect(function()
+			fixAll(fixes)
+		end)
+	end
 	local function place(f)
 		order += 1
 		shown += 1
@@ -971,7 +1257,7 @@ function render()
 	end
 
 	-- Suggestions and the honest "can't check" list: only on the unfiltered view.
-	if filter == "all" and search.Text == "" then
+	if filter == "all" and search.Text == "" and onIssues then
 		local function section(title: string, note: string)
 			order += 1
 			local box = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = list },
@@ -979,7 +1265,7 @@ function render()
 			autoLabel(1, title, FONT_BOLD, 16, P.text, box)
 			autoLabel(2, note, FONT, 12, P.dim, box)
 		end
-		if #report.suggestions > 0 then
+		if showSuggestions and #report.suggestions > 0 then
 			section("Suggestions", "Based on what's in your scripts. They don't change the score.")
 			for _, sg in report.suggestions do
 				order += 1
@@ -998,6 +1284,7 @@ function render()
 				end
 			end
 		end
+		if showChecklist then
 		section("Shipshape can't check these", "It reads your code; it doesn't play your game. Do these yourself before launch.")
 		order += 1
 		local c = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.card, Parent = list }, {
@@ -1012,6 +1299,7 @@ function render()
 				{ new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
 			autoLabel(1, item.title, FONT_BOLD, 13, P.text, text)
 			autoLabel(2, item.how, FONT, 12, P.dim, text)
+		end
 		end
 		order += 1
 		autoLabel(order, "How the score works: start at 100, minus 15 per high and 6 per medium issue, and up to 10 for low ones. Hidden issues and checks you turned off don't count.",
@@ -1036,7 +1324,7 @@ function render()
 	end
 	footer.Text = foot
 	footer.Size = UDim2.new(1, if hiddenCount > 0 then -150 else -28, 0, 26)
-	showHiddenButton.Visible = hiddenCount > 0 and not showRules
+	showHiddenButton.Visible = hiddenCount > 0 and onIssues
 	showHiddenButton.TextColor3 = P.accent
 	showHiddenButton.Text = (if showHidden then "Hide " else "Show ") .. hiddenCount .. " hidden"
 end
@@ -1132,6 +1420,9 @@ function run(newScope: string?, quiet: boolean?)
 	stopLoading()
 	scanButton.Text = "Check again"
 	animateNext = not quiet
+	if not quiet then
+		list.CanvasPosition = Vector2.zero
+	end
 	animateScore(score)
 	render()
 	refreshNotice()
@@ -1143,7 +1434,7 @@ function rescore()
 	end
 end
 
-local function exportReport()
+function exportReport()
 	if not report then
 		run("game")
 	end
@@ -1172,53 +1463,32 @@ local function exportReport()
 	showToast("Report opened. It's never saved with your place.", nil)
 end
 
--- "More" menu (rebuilt each time so the ticks are current) ------------------------------------------
-local function tick(on: boolean, text: string): string
-	return (if on then "✓  " else "     ") .. text
+function setTab(id: string)
+	if tab == id then
+		return
+	end
+	tab = id
+	plugin:SetSetting("tab", id)
+	render()
+	refreshNotice()
 end
-local function showMenu()
-	popup({
-		{ text = "Check selected scripts only", fn = function() run("selection") end },
-		{ text = tick(groupByScript, "Group by script"), fn = function()
-			groupByScript = not groupByScript
-			plugin:SetSetting("groupByScript", groupByScript)
-			render()
-		end },
-		{ text = tick(compact, "Compact view"), fn = function()
-			compact = not compact
-			plugin:SetSetting("compact", compact)
-			render()
-		end },
-		{ text = tick(autoCheck, "Check again while I type"), fn = function()
-			autoCheck = not autoCheck
-			plugin:SetSetting("autoCheckWhileTyping", autoCheck)
-			showToast(if autoCheck then "Shipshape will check again when you stop typing." else "Shipshape will only check when you press Check.", nil)
-		end },
-		{ text = "Export report", fn = function() exportReport() end },
-		{ text = "Unhide everything", fn = function()
-			table.clear(hidden)
-			plugin:SetSetting("hidden", hidden)
-			rescore()
-			render()
-		end },
-	})
+for id, b in tabButtons do
+	b.Activated:Connect(function()
+		setTab(id)
+	end)
 end
 
 -- Wiring -------------------------------------------------------------------------------------------------
 scanButton.Activated:Connect(function()
+	setTab("issues")
 	run(if next(changed) ~= nil then scope else "game")
 end)
 notice.Activated:Connect(function()
 	run(scope)
 end)
-moreButton.Activated:Connect(showMenu)
-rulesButton.Activated:Connect(function()
-	showRules = not showRules
-	render()
-	refreshNotice()
-end)
 showHiddenButton.Activated:Connect(function()
 	showHidden = not showHidden
+	plugin:SetSetting("showHidden", showHidden)
 	render()
 end)
 clearSearch.Activated:Connect(function()
@@ -1227,6 +1497,14 @@ end)
 search:GetPropertyChangedSignal("Text"):Connect(function()
 	clearSearch.Visible = search.Text ~= ""
 	if report then
+		render()
+	end
+end)
+local lastNarrow = nil
+root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	local n = root.AbsoluteSize.X < 360
+	if n ~= lastNarrow then
+		lastNarrow = n
 		render()
 	end
 end)
