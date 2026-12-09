@@ -5,7 +5,7 @@
 **Check your Roblox game before you launch.** A Roblox Studio plugin that finds exploitable remotes, broken
 developer-product purchases and unsafe DataStore saves. You get a score out of 100, and clicking an issue opens the script at that line.
 
-**Website:** https://axorindev.github.io/shipshape/ · **Download:** [Shipshape.rbxmx](docs/download/Shipshape.rbxmx) (free beta)
+**Website:** https://vangeli100.github.io/shipshape/ · **Download:** [Shipshape.rbxmx](docs/download/Shipshape.rbxmx) (free beta)
 
 ## What it checks
 | Rule | Severity | Finds |
@@ -66,4 +66,4 @@ python3 tools/make_icons.py    # redraw brand/ icons
 ```
 Every rule needs a "fires on bad code" test and a "quiet on fixed code" test. False alarms cost more trust than missed issues.
 
-Made by Socket Studio. Not affiliated with Roblox Corporation.
+Made by Vangeli100. Not affiliated with Roblox Corporation.
