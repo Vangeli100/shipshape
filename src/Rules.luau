@@ -31,7 +31,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.2.0"
+Rules.VERSION = "0.3.0"
 
 -- Lexing ---------------------------------------------------------------------
 
@@ -610,7 +610,82 @@ end
 local WEIGHT = { high = 15, medium = 6, low = 2 }
 local ORDER = { high = 1, medium = 2, low = 3 }
 
-function Rules.scan(scripts: { Script }): Report
+-- Rule catalogue: shown in the plugin's "Why?" panel and rule settings ------------------
+export type RuleInfo = { id: string, group: string, name: string, bad: string, good: string }
+Rules.RULES = {
+	{ id = "S1", group = "Exploits", name = "Unchecked remote arguments",
+		bad = "Remote.OnServerEvent:Connect(function(player, itemId)\n\tgive(player, itemId)\nend)",
+		good = "Remote.OnServerEvent:Connect(function(player, itemId)\n\tif typeof(itemId) ~= \"string\" then return end\n\tgive(player, itemId)\nend)" },
+	{ id = "S2", group = "Exploits", name = "Client chooses the amount",
+		bad = "Remote.OnServerEvent:Connect(function(player, amount)\n\tcoins.Value += amount\nend)",
+		good = "local PACKS = { small = 100, big = 500 }\nRemote.OnServerEvent:Connect(function(player, pack)\n\tif not PACKS[pack] then return end\n\tcoins.Value += PACKS[pack]\nend)" },
+	{ id = "S3", group = "Exploits", name = "Server waits on InvokeClient",
+		bad = "local answer = Fn:InvokeClient(player)",
+		good = "AskEvent:FireClient(player)\n-- reply with another RemoteEvent, and give up after a timeout" },
+	{ id = "S4", group = "Exploits", name = "Backdoor patterns",
+		bad = "require(4815162342)\nloadstring(code)()",
+		good = "-- copy trusted modules into your game\nlocal Module = require(script.Module)" },
+	{ id = "S5", group = "Exploits", name = "Client edits leaderstats",
+		bad = "-- LocalScript\nplayer.leaderstats.Coins.Value = 99999",
+		good = "-- LocalScript: ask the server instead\nBuyRemote:FireServer(\"sword\")" },
+	{ id = "M1", group = "Purchases", name = "Purchases not granted in ProcessReceipt",
+		bad = "MPS.PromptProductPurchaseFinished:Connect(function(id, product, ok)\n\tif ok then give(id) end\nend)",
+		good = "MPS.ProcessReceipt = function(receipt)\n\t-- grant, save, then:\n\treturn Enum.ProductPurchaseDecision.PurchaseGranted\nend" },
+	{ id = "M2", group = "Purchases", name = "Receipts not tracked",
+		bad = "MPS.ProcessReceipt = function(receipt)\n\tgive(receipt.PlayerId)\nend",
+		good = "if data.Purchases[receipt.PurchaseId] then\n\treturn Enum.ProductPurchaseDecision.PurchaseGranted\nend\ndata.Purchases[receipt.PurchaseId] = true" },
+	{ id = "M3", group = "Purchases", name = "ProcessReceipt set twice",
+		bad = "-- ShopA: MPS.ProcessReceipt = handleA\n-- ShopB: MPS.ProcessReceipt = handleB",
+		good = "-- one script: MPS.ProcessReceipt = function(r)\n--   return HANDLERS[r.ProductId](r)\n-- end" },
+	{ id = "M4", group = "Purchases", name = "LocalPlayer in a server receipt",
+		bad = "MPS.ProcessReceipt = function(receipt)\n\tlocal p = Players.LocalPlayer",
+		good = "MPS.ProcessReceipt = function(receipt)\n\tlocal p = Players:GetPlayerByUserId(receipt.PlayerId)" },
+	{ id = "D1", group = "Saving", name = "SetAsync can overwrite data",
+		bad = "store:SetAsync(key, data)",
+		good = "store:UpdateAsync(key, function(old)\n\treturn data\nend)" },
+	{ id = "D2", group = "Saving", name = "DataStore call without pcall",
+		bad = "local data = store:GetAsync(key)",
+		good = "local ok, data = pcall(function()\n\treturn store:GetAsync(key)\nend)" },
+	{ id = "D3", group = "Saving", name = "No save on shutdown",
+		bad = "Players.PlayerRemoving:Connect(save)",
+		good = "Players.PlayerRemoving:Connect(save)\ngame:BindToClose(function()\n\tfor _, p in Players:GetPlayers() do save(p) end\nend)" },
+	{ id = "P1", group = "Performance", name = "Old wait/spawn/delay",
+		bad = "wait(1)\nspawn(fn)",
+		good = "task.wait(1)\ntask.spawn(fn)" },
+	{ id = "P2", group = "Performance", name = "Loop that never waits",
+		bad = "while true do\n\tpart.CFrame *= spin\nend",
+		good = "RunService.Heartbeat:Connect(function(dt)\n\tpart.CFrame *= spin\nend)" },
+	{ id = "P3", group = "Performance", name = "Parent set too early",
+		bad = "local p = Instance.new(\"Part\", workspace)\np.Size = size",
+		good = "local p = Instance.new(\"Part\")\np.Size = size\np.Parent = workspace" },
+}
+Rules.RULE_BY_ID = {}
+for _, r in Rules.RULES do
+	Rules.RULE_BY_ID[r.id] = r
+end
+
+-- Stable identity for a finding across checks (line numbers move as you edit).
+function Rules.findingKey(f: Finding): string
+	return f.rule .. "|" .. f.path .. "|" .. f.title
+end
+
+-- 100, minus 15 per high, 6 per medium, and up to 10 for low issues in total.
+function Rules.score(findings: { Finding }): number
+	local penalty, lowPenalty = 0, 0
+	for _, f in findings do
+		if f.severity == "low" then
+			lowPenalty = math.min(lowPenalty + WEIGHT.low, 10) -- style issues never sink a game alone
+		else
+			penalty += WEIGHT[f.severity]
+		end
+	end
+	return math.max(0, 100 - penalty - lowPenalty)
+end
+
+export type Options = { disabled: { [string]: boolean }? }
+
+function Rules.scan(scripts: { Script }, options: Options?): Report
+	local disabled = (options and options.disabled) or {}
 	local findings: { Finding } = {}
 	local skipped = {}
 	local ignored = 0
@@ -642,6 +717,9 @@ function Rules.scan(scripts: { Script }): Report
 		ignoreMaps[s.path] = map
 	end
 	local function add(f: Finding)
+		if disabled[f.rule] then
+			return
+		end
 		local map = ignoreMaps[f.path]
 		if map and isIgnored(map, f) then
 			ignored += 1
@@ -669,17 +747,11 @@ function Rules.scan(scripts: { Script }): Report
 		return (a.line or 0) < (b.line or 0)
 	end)
 	local counts = { high = 0, medium = 0, low = 0 }
-	local penalty, lowPenalty = 0, 0
 	for _, f in findings do
 		counts[f.severity] += 1
-		if f.severity == "low" then
-			lowPenalty = math.min(lowPenalty + WEIGHT.low, 10) -- style issues never sink a game alone
-		else
-			penalty += WEIGHT[f.severity]
-		end
 	end
 	return {
-		score = math.max(0, 100 - penalty - lowPenalty),
+		score = Rules.score(findings),
 		findings = findings,
 		counts = counts,
 		scanned = #scripts,
@@ -708,6 +780,26 @@ function Rules.quickFix(source: string, fixable: string): string?
 	end
 	table.insert(parts, source:sub(last))
 	return table.concat(parts)
+end
+
+-- Adds `-- shipshape: ignore RULE` above `line` (same indentation). If that comment is already there,
+-- adds the rule to it. Returns the new source.
+function Rules.insertIgnore(source: string, line: number, rule: string): string
+	local lines = string.split(source, "\n")
+	local target = lines[line]
+	if not target then
+		return source
+	end
+	local above = lines[line - 1]
+	if above and above:match("%-%-%s*shipshape:%s*ignore%s+[%u%d,%s]+$") then
+		if not above:find("%f[%w]" .. rule .. "%f[^%w]") then
+			lines[line - 1] = above:gsub("%s*$", "") .. ", " .. rule
+		end
+		return table.concat(lines, "\n")
+	end
+	local indent = target:match("^(%s*)") or ""
+	table.insert(lines, line, indent .. "-- shipshape: ignore " .. rule)
+	return table.concat(lines, "\n")
 end
 
 return Rules

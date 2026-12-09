@@ -7,7 +7,7 @@ developer-product purchases and unsafe DataStore saves. You get a score out of 1
 
 **Website:** https://axorindev.github.io/shipshape/ · **Download:** [Shipshape.rbxmx](docs/download/Shipshape.rbxmx) (free beta)
 
-## What it checks (v0.2)
+## What it checks
 | Rule | Severity | Finds |
 |---|---|---|
 | S1 | medium | Remote handlers that use client arguments without `typeof` checks |
@@ -39,6 +39,12 @@ These are pattern checks, not a full code review. A clean score doesn't make a g
 - Score with a verdict: *Ready to launch*, *Fix these before launch*, or *Not safe to launch yet*.
 - Filter by severity, search issues, open the script at the line, **Fix it** for quick-fixable issues (undo with Ctrl+Z).
 - Auto-check: re-checks 1.5 s after you stop typing. Reads unsaved editor text.
+- **Why?** shows a risky vs safer code example for each issue.
+- **Ignore here** adds `-- shipshape: ignore RULE` above the line for you. **Hide** hides an issue for that script without touching code.
+- **Rules** page: turn checks on or off per place.
+- **New** tag on issues since the last check, plus the score change.
+- **More** menu: check selected scripts only, group by script, compact view, export report, unhide everything.
+- Bindable shortcuts: File > Advanced > Customize Shortcuts, search "Shipshape".
 - Export a text report (a temporary ModuleScript in ServerStorage that is never saved with the place).
 - Follows the Studio light or dark theme.
 

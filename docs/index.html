@@ -207,7 +207,7 @@ footer .brand { color: var(--hull); font-size: 26px; }
 					<ul class="findings" id="findings">
 						<li class="empty">Press “Check game” to run Shipshape on the sample.</li>
 					</ul>
-					<p class="honest">These are Shipshape v0.2’s real results. The sample game and its fixed copy are in the repo’s <code>tests/fixtures</code> folder, and a test checks that this demo matches.</p>
+					<p class="honest">These are Shipshape v0.3’s real results. The sample game and its fixed copy are in the repo’s <code>tests/fixtures</code> folder, and a test checks that this demo matches.</p>
 				</div>
 			</div>
 		</div>
@@ -279,8 +279,16 @@ footer .brand { color: var(--hull); font-size: 26px; }
 					<p>Text like <code>"call :SetAsync()"</code> in an error message or commented-out code never triggers a warning.</p>
 				</div>
 				<div>
+					<h3>Shows you the safer way</h3>
+					<p>Press <strong>Why?</strong> on any warning to see the risky code next to a safer version you can copy.</p>
+				</div>
+				<div>
+					<h3>Keeps up while you type</h3>
+					<p>It re-checks a moment after you stop typing, tags anything new since the last check, and can check just the scripts you selected.</p>
+				</div>
+				<div>
 					<h3>Lets you decide</h3>
-					<p>Hide a warning for one script with a click, or leave a comment in your code:</p>
+					<p>Hide a warning with a click, turn whole checks off for a place, or press <strong>Ignore here</strong> and Shipshape writes the comment for you:</p>
 					<pre><span class="c">-- shipshape: ignore D1</span>
 store:SetAsync(key, defaults)</pre>
 				</div>
@@ -310,7 +318,7 @@ store:SetAsync(key, defaults)</pre>
 </footer>
 
 <script>
-// Shipshape v0.2 results on tests/fixtures/sample (6 scripts). tests/run_fixtures.py keeps this list honest.
+// Shipshape v0.3 results on tests/fixtures/sample (6 scripts). tests/run_fixtures.py keeps this list honest.
 const FINDINGS = [
 	{ sev: "high", rule: "D2", t: "GetAsync isn't wrapped in pcall", where: "PlayerData  line 6", fix: "Wrap it in pcall and retry, or use ProfileStore." },
 	{ sev: "high", rule: "D2", t: "SetAsync isn't wrapped in pcall", where: "PlayerData  line 12", fix: "Wrap it in pcall and retry, or use ProfileStore." },

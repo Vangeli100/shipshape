@@ -296,6 +296,51 @@ test("D3: ProfileStore in the game doesn't excuse other scripts' raw saves", fun
 	}), "D3")
 end)
 
+test("options.disabled turns rules off", function()
+	local r = Rules.scan({ { path = "T", kind = "server", source = "wait(1)\nlocal v = s:GetAsync(k)" } }, { disabled = { P1 = true } })
+	expectNo(r, "P1")
+	expectRule(r, "D2")
+end)
+
+test("every rule has catalogue info with examples", function()
+	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3" }
+	for _, id in ids do
+		local info = Rules.RULE_BY_ID[id]
+		assert(info and info.name ~= "" and info.bad ~= "" and info.good ~= "", "missing info for " .. id)
+	end
+	assert(#Rules.RULES == #ids, "catalogue has extra or missing rules")
+end)
+
+test("catalogue 'good' examples don't trigger their own rule", function()
+	for _, info in Rules.RULES do
+		if info.id == "M3" or info.id == "S3" then
+			continue -- project-wide or comment-only examples
+		end
+		local kind = if info.id == "S5" then "client" else "server"
+		local r = Rules.scan({ { path = "Good", kind = kind, source = info.good } })
+		for _, f in r.findings do
+			assert(f.rule ~= info.id, info.id .. " fires on its own good example")
+		end
+	end
+end)
+
+test("insertIgnore adds and extends ignore comments", function()
+	local src = "local a = 1\n\tlocal v = s:GetAsync(k)"
+	local one = Rules.insertIgnore(src, 2, "D2")
+	assert(one == "local a = 1\n\t-- shipshape: ignore D2\n\tlocal v = s:GetAsync(k)", one)
+	expectNo(scan("server", one), "D2")
+	local two = Rules.insertIgnore(one, 3, "D1")
+	assert(two == "local a = 1\n\t-- shipshape: ignore D2, D1\n\tlocal v = s:GetAsync(k)", two)
+	assert(Rules.insertIgnore(two, 3, "D1") == two, "no duplicate rule ids")
+end)
+
+test("score and findingKey", function()
+	assert(Rules.score({}) == 100)
+	local f = { rule = "D2", severity = "high", path = "A", title = "t", fix = "" }
+	assert(Rules.score({ f, f }) == 70)
+	assert(Rules.findingKey(f) == "D2|A|t")
+end)
+
 test("findings sorted high before medium before low", function()
 	local r = scan("server", "wait(1)\nstore:SetAsync(k, v)")
 	local order = { high = 1, medium = 2, low = 3 }
