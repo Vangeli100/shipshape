@@ -1,4 +1,14 @@
 # Changelog
+## 0.6.0
+
+- **Fixes can't break your scripts.** Fix it and Fix all now show the exact lines that will change before anything is edited. A fix never changes how many lines a script has, and Shipshape won't offer a 1-click fix when the old call's return value is used (`local dt = wait()`), when a script makes its own `wait`, `spawn` or `delay`, or when the script changed since the check.
+- `spawn()` now becomes `task.defer()`, which keeps the same timing, instead of `task.spawn()`.
+- New check A1 for animators: animations loaded on the Humanoid instead of the Animator.
+- Mac support: shortcuts say Cmd+Z on a Mac. Shipshape switches by itself the first time you press Cmd, or pick Mac or Windows in Settings.
+- Score history: Settings shows your last 12 scores for this place.
+- "Turn off this check for this place" in every issue's ••• menu.
+- New setting: Show changes before fixing (on by default).
+
 ## 0.5.0 (2026-12-09)
 
 Tabs, a real settings page, suggestions, and proof that the plugin is safe.

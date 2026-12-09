@@ -4,7 +4,7 @@
 	Layout inside the plugin:  Shipshape (Folder) > Main (Script, this file) + Rules (ModuleScript)
 
 	Shipshape only reads your scripts. It changes one only when you press "Fix it" or "Ignore here"
-	(both undoable with Ctrl+Z), and "Export report" adds a report script that is never saved.
+	(both undoable with Ctrl+Z, or Cmd+Z on a Mac), and "Export report" adds a report script that is never saved.
 	It never checks on its own: when scripts change after a check it shows a notice, and you decide.
 ]]
 local Rules = require(script.Parent.Rules)
@@ -14,6 +14,15 @@ local ScriptEditorService = game:GetService("ScriptEditorService")
 local Selection = game:GetService("Selection")
 local TweenService = game:GetService("TweenService")
 
+-- Undo is Cmd+Z on a Mac and Ctrl+Z on Windows. Plugins can't read the OS, so this is "auto" until the
+-- person presses Cmd (the Super key) in the widget, or picks Mac or Windows in Settings.
+local keyboard: string = (function()
+	local v = plugin:GetSetting("keyboard")
+	return if v == "mac" or v == "windows" then v else "auto"
+end)()
+local function undoKey(): string
+	return if keyboard == "mac" then "Cmd+Z" elseif keyboard == "windows" then "Ctrl+Z" else "Ctrl+Z (Cmd+Z on Mac)"
+end
 local ICON = "rbxassetid://133310152038260" -- brand/icon-64.png, uploaded 2026-12-08
 local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack", "Lighting", "SoundService" }
 local REPORT_NAME = "ShipshapeReport"
@@ -86,6 +95,7 @@ local compact: boolean = setting("compact", false)
 local showSuggestions: boolean = setting("showSuggestions", true)
 local showChecklist: boolean = setting("showChecklist", true)
 local showHidden: boolean = setting("showHidden", false)
+local previewFixes: boolean = setting("previewFixes", true)
 local tab: string = setting("tab", "issues") -- "issues" | "checks" | "settings"
 local function disabledRules(): { [string]: boolean }
 	return setting("disabled:" .. placeKey(), {})
@@ -610,11 +620,11 @@ local function editScript(f, name: string, transform: (string) -> string?, done:
 	run(scope, true)
 	local after = shownScore
 	local change = if after ~= before then ("  Score %d → %d."):format(before, after) else ""
-	showToast(done .. "." .. change .. "  Ctrl+Z undoes it.", BRAND.safe)
+	showToast(done .. "." .. change .. "  " .. undoKey() .. " undoes it.", BRAND.safe)
 end
 
 -- Applies every 1-click fix in one undo step.
-local function fixAll(fixes)
+local function applyFixes(fixes)
 	local byPath, scripts = {}, 0
 	for _, f in fixes do
 		if not byPath[f.path] then
@@ -635,6 +645,10 @@ local function fixAll(fixes)
 				for kind in kinds do
 					src = Rules.quickFix(src, kind) or src
 				end
+				-- never change how many lines a script has: a fix only rewrites inside lines
+				if #string.split(src, "\n") ~= #string.split(old, "\n") then
+					return old
+				end
 				return src
 			end)
 		end)
@@ -649,11 +663,154 @@ local function fixAll(fixes)
 	run(scope, true)
 	local after = shownScore
 	local change = if after ~= before then ("  Score %d → %d."):format(before, after) else ""
-	local text = ("Fixed %d issue%s in %d script%s.%s  Ctrl+Z undoes it."):format(#fixes, if #fixes == 1 then "" else "s", scripts, if scripts == 1 then "" else "s", change)
+	local text = ("Fixed %d issue%s in %d script%s.%s  %s undoes it."):format(#fixes, if #fixes == 1 then "" else "s", scripts, if scripts == 1 then "" else "s", change, undoKey())
 	if failed > 0 then
 		text ..= (" %d script%s couldn't be changed."):format(failed, if failed == 1 then "" else "s")
 	end
 	showToast(text, if failed > 0 then BRAND.medium else BRAND.safe)
+end
+
+local function clear(frame: Instance)
+	for _, c in frame:GetChildren() do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+end
+
+-- Preview sheet: shows the exact lines a fix will change before anything is edited.
+local sheet = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
+	Text = "", AutoButtonColor = false, ZIndex = 30, Visible = false, Parent = root })
+local sheetCard = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 20), Size = UDim2.new(1, -16, 0, 0),
+	AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 31, Parent = sheet }, {
+	corner(12), new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+	new("UIPadding", { PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14), PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }) })
+local function closeSheet()
+	tween(sheet, QUICK, { BackgroundTransparency = 1 })
+	tween(sheetCard, SMOOTH, { Position = UDim2.new(0.5, 0, 1, sheetCard.AbsoluteSize.Y + 20) })
+	task.delay(if motionOn then 0.3 else 0, function()
+		sheet.Visible = false
+	end)
+end
+sheet.Activated:Connect(closeSheet)
+
+-- Seeing the Cmd key once is enough to know this is a Mac.
+root.InputBegan:Connect(function(input)
+	if keyboard == "auto" and (input.KeyCode == Enum.KeyCode.LeftSuper or input.KeyCode == Enum.KeyCode.RightSuper) then
+		keyboard = "mac"
+		plugin:SetSetting("keyboard", "mac")
+	end
+end)
+
+-- changes: { { path, line, before, after } }
+local function openSheet(title: string, note: string, changes, applyText: string, onApply: () -> ())
+	clear(sheetCard)
+	sheetCard.BackgroundColor3 = P.bg
+	local function z(inst)
+		for _, d in inst:GetDescendants() do
+			if d:IsA("GuiObject") then
+				d.ZIndex = 32
+			end
+		end
+		if inst:IsA("GuiObject") then
+			inst.ZIndex = 32
+		end
+	end
+	z(autoLabel(1, title, FONT_BOLD, 16, P.text, sheetCard))
+	z(autoLabel(2, note, FONT, 12, P.dim, sheetCard))
+	local scroll
+	if #changes <= 3 then
+		scroll = new("Frame", { LayoutOrder = 3, Size = UDim2.new(1, 6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+			Parent = sheetCard }, { new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	else
+		scroll = new("ScrollingFrame", { LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 230), BackgroundTransparency = 1,
+			BorderSizePixel = 0, ScrollBarThickness = 4, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = sheetCard },
+			{ new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	end
+	for i, ch in changes do
+		local box = new("Frame", { LayoutOrder = i, Size = UDim2.new(1, -6, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.code, Parent = scroll }, {
+			corner(6), new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
+			new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }) })
+		autoLabel(1, shortName(ch.path) .. "  ·  line " .. ch.line, FONT_BOLD, 11, P.dim, box)
+		autoLabel(2, "−  " .. (ch.before:gsub("^%s+", "")), FONT_CODE, 12, BRAND.high, box)
+		autoLabel(3, "+  " .. (ch.after:gsub("^%s+", "")), FONT_CODE, 12, BRAND.safe, box)
+	end
+	z(scroll)
+	z(autoLabel(4, ("Nothing else in your scripts changes. %s undoes it."):format(undoKey()), FONT, 12, P.dim, sheetCard))
+	local row = hlist(sheetCard, { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 32) })
+	local apply = pillButton(applyText, true, row, 30)
+	apply.LayoutOrder = 1
+	local cancel = pillButton("Cancel", false, row, 30)
+	cancel.LayoutOrder = 2
+	z(row)
+	apply.Activated:Connect(function()
+		closeSheet()
+		onApply()
+	end)
+	cancel.Activated:Connect(closeSheet)
+	sheet.Visible = true
+	sheet.BackgroundTransparency = 1
+	tween(sheet, QUICK, { BackgroundTransparency = 0.45 })
+	sheetCard.Position = UDim2.new(0.5, 0, 1, 400)
+	tween(sheetCard, SMOOTH, { Position = UDim2.new(0.5, 0, 1, -8) })
+end
+
+-- The exact changes the given fixes would make, read from the current (unsaved) editor text.
+local function plannedChanges(fixes)
+	local out, missing = {}, 0
+	local seen = {}
+	for _, f in fixes do
+		local inst = instancesByPath[f.path]
+		local src = inst and sourceOf(inst)
+		local id = f.path .. "|" .. tostring(f.fixable)
+		if not src then
+			missing += 1
+		elseif not seen[id] then
+			seen[id] = true
+			for _, ch in Rules.previewFix(src, f.fixable) do
+				table.insert(out, { path = f.path, line = ch.line, before = ch.before, after = ch.after })
+			end
+		end
+	end
+	return out, missing
+end
+
+local function fixAll(fixes)
+	local changes, missing = plannedChanges(fixes)
+	if #changes == 0 then
+		showToast(if missing > 0 then "Scripts changed since the check. Check again first." else "Nothing left that Shipshape can fix safely.", BRAND.medium)
+		return
+	end
+	if not previewFixes then
+		applyFixes(fixes)
+		return
+	end
+	openSheet(("Fix %d issues?"):format(#fixes), ("These %d lines change:"):format(#changes), changes, "Fix all", function()
+		applyFixes(fixes)
+	end)
+end
+
+local function fixOne(f)
+	local changes = plannedChanges({ f })
+	if #changes == 0 then
+		showToast("This changed since the check, or isn't safe to fix automatically. Check again.", BRAND.medium)
+		return
+	end
+	local function go()
+		editScript(f, "fix " .. f.rule, function(old)
+			local new = Rules.quickFix(old, f.fixable)
+			if new and #string.split(new, "\n") ~= #string.split(old, "\n") then
+				return nil
+			end
+			return new
+		end, "Fixed " .. f.rule .. " in " .. shortName(f.path))
+	end
+	if not previewFixes then
+		go()
+		return
+	end
+	openSheet("Fix " .. f.rule .. " in " .. shortName(f.path) .. "?", if #changes == 1 then "This line changes:" else ("These %d lines change:"):format(#changes),
+		changes, "Fix it", go)
 end
 
 local function openScript(f)
@@ -745,9 +902,7 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 		end
 		if f.fixable then
 			act("Fix it", true, function()
-				editScript(f, "fix " .. f.rule, function(old)
-					return Rules.quickFix(old, f.fixable)
-				end, "Fixed " .. f.rule .. " in " .. shortName(f.path))
+				fixOne(f)
 			end)
 		else
 			act("Open", true, function()
@@ -770,6 +925,13 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 				table.insert(items, { text = "Ignore here (adds a comment)", fn = ignoreHere })
 			end
 			table.insert(items, { text = if isHidden then "Unhide" else "Hide in this script", fn = toggleHide })
+			table.insert(items, { text = "Turn off " .. f.rule .. " for this place", fn = function()
+				local cur = disabledRules()
+				cur[f.rule] = true
+				plugin:SetSetting("disabled:" .. placeKey(), cur)
+				showToast(f.rule .. " is off for this place. Turn it back on in Checks.", nil)
+				run(scope, true)
+			end })
 			popup(items)
 		end)
 	end
@@ -869,13 +1031,6 @@ local function emptyState()
 	tip.TextXAlignment = Enum.TextXAlignment.Center
 end
 
-local function clear(frame: Instance)
-	for _, c in frame:GetChildren() do
-		if c:IsA("GuiObject") then
-			c:Destroy()
-		end
-	end
-end
 
 -- A settings row: title, a line of explanation, and a switch (or a button) on the right.
 local function settingRow(order: number, parent: Instance, title: string, desc: string?, on: boolean?, onChange: ((boolean) -> ())?, buttonText: string?)
@@ -983,6 +1138,28 @@ end
 
 local exportReport, setTab -- defined below
 local function renderSettings()
+	local function historyChart(nextOrder: () -> number)
+		local hist = plugin:GetSetting("scores:" .. placeKey())
+		if type(hist) ~= "table" or #hist < 1 then
+			return
+		end
+		sectionTitle(nextOrder(), settingsView, "This place")
+		local box = new("Frame", { LayoutOrder = nextOrder(), Size = UDim2.new(1, 0, 0, 112), BackgroundColor3 = P.card, Parent = settingsView },
+			{ corner(8) })
+		local first, last = hist[1].s, hist[#hist].s
+		local text = if #hist == 1 then ("Score %d after your first check."):format(last)
+			else ("Score %d → %d over your last %d checks."):format(first, last, #hist)
+		label({ Position = UDim2.fromOffset(12, 8), Size = UDim2.new(1, -24, 0, 18), Text = text, FontFace = FONT_BOLD, TextSize = 13,
+			TextColor3 = P.text, Parent = box })
+		local bars = new("Frame", { Position = UDim2.fromOffset(12, 34), Size = UDim2.new(1, -24, 0, 66), BackgroundTransparency = 1, Parent = box }, {
+			new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Bottom,
+				Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) })
+		for k, h in hist do
+			local col = if h.s >= 80 then BRAND.safe elseif h.s >= 50 then BRAND.medium else BRAND.high
+			new("Frame", { LayoutOrder = k, Size = UDim2.new(1 / 12, -4, math.max(h.s, 4) / 100, 0), BackgroundColor3 = col,
+				BackgroundTransparency = if k == #hist then 0 else 0.45, Parent = bars }, { corner(3) })
+		end
+	end
 	clear(settingsView)
 	local order = 0
 	local function o()
@@ -992,6 +1169,7 @@ local function renderSettings()
 	local function save(key: string, value: any)
 		plugin:SetSetting(key, value)
 	end
+	historyChart(o)
 	sectionTitle(o(), settingsView, "Checking")
 	settingRow(o(), settingsView, "Check again while I type", "Off: you get a New update notice and choose when to check.", autoCheck, function(v)
 		autoCheck = v
@@ -1001,6 +1179,18 @@ local function renderSettings()
 		setTab("issues")
 		run("selection")
 	end, "Check")
+
+	settingRow(o(), settingsView, "Show changes before fixing", "Fix it and Fix all show the exact lines first. Recommended.", previewFixes, function(v)
+		previewFixes = v
+		save("previewFixes", v)
+	end)
+
+	settingRow(o(), settingsView, "Keyboard", ("Shortcuts show as %s. Shipshape switches to Mac by itself when you press Cmd."):format(undoKey()),
+		false, function()
+			keyboard = if keyboard == "mac" then "windows" elseif keyboard == "windows" then "auto" else "mac"
+			save("keyboard", if keyboard == "auto" then nil else keyboard)
+			renderSettings()
+		end, if keyboard == "mac" then "Mac" elseif keyboard == "windows" then "Windows" else "Auto")
 
 	sectionTitle(o(), settingsView, "Results")
 	settingRow(o(), settingsView, "Group issues by script", nil, groupByScript, function(v)
@@ -1047,13 +1237,15 @@ local function renderSettings()
 	end
 	settingRow(o(), settingsView, "Forget this place's last score", "The ▲▼ change after your next check starts fresh.", nil, function()
 		save("lastScore:" .. placeKey(), nil)
+		save("scores:" .. placeKey(), nil)
 		showToast("Score history cleared for this place.", nil)
 	end, "Forget")
 	settingRow(o(), settingsView, "Reset settings", "Switches go back to how they started. Hidden issues stay hidden.", nil, function()
-		for _, key in { "autoCheckWhileTyping", "groupByScript", "compact", "showSuggestions", "showChecklist", "showHidden", "motion" } do
+		for _, key in { "autoCheckWhileTyping", "groupByScript", "compact", "showSuggestions", "showChecklist", "showHidden", "motion", "previewFixes", "keyboard" } do
 			save(key, nil)
 		end
-		autoCheck, groupByScript, compact, showSuggestions, showChecklist, showHidden, motionOn = false, false, false, true, true, false, true
+		autoCheck, groupByScript, compact, showSuggestions, showChecklist, showHidden, motionOn, previewFixes = false, false, false, true, true, false, true, true
+		keyboard = "auto"
 		renderSettings()
 		showToast("Settings reset.", nil)
 	end, "Reset")
@@ -1250,7 +1442,7 @@ function render()
 			local box = new("Frame", { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = list },
 				{ new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }), new("UIPadding", { PaddingTop = UDim.new(0, 14) }) })
 			autoLabel(1, "✓  No issues found", FONT_BOLD, 17, BRAND.safe, box).TextXAlignment = Enum.TextXAlignment.Center
-			autoLabel(2, "That means none of Shipshape's 15 checks matched. It doesn't mean the game has no bugs: see the list below.", FONT, 13, P.dim, box).TextXAlignment = Enum.TextXAlignment.Center
+			autoLabel(2, "That means none of Shipshape's " .. #Rules.RULES .. " checks matched. It doesn't mean the game has no bugs: see the list below.", FONT, 13, P.dim, box).TextXAlignment = Enum.TextXAlignment.Center
 		else
 			autoLabel(1, "Nothing matches this filter.", FONT, 13, P.dim, list)
 		end
@@ -1409,6 +1601,14 @@ function run(newScope: string?, quiet: boolean?)
 		local last = plugin:GetSetting(historyKey)
 		delta = if type(last) == "number" then score - last else nil
 		plugin:SetSetting(historyKey, score)
+		-- keep the last 12 full checks of this place, oldest first
+		local hist = plugin:GetSetting("scores:" .. placeKey())
+		hist = if type(hist) == "table" then hist else {}
+		table.insert(hist, { t = os.time(), s = score, n = #result.findings })
+		while #hist > 12 do
+			table.remove(hist, 1)
+		end
+		plugin:SetSetting("scores:" .. placeKey(), hist)
 	else
 		delta = nil
 	end

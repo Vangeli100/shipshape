@@ -268,11 +268,44 @@ test("S4: getfenv is flagged", function()
 end)
 
 test("quickFix: wait() becomes task.wait() only in real code", function()
-	local src = 'wait(1)\nprint("wait(2)") -- wait(3)\ntask.wait(4)\nfoo:wait(5)\nlocal x = wait (6)'
+	local src = 'wait(1)\nprint("wait(2)") -- wait(3)\ntask.wait(4)\nfoo:wait(5)\nwhile wait (6) do end'
 	local out = Rules.quickFix(src, "task.wait")
-	assert(out == 'task.wait(1)\nprint("wait(2)") -- wait(3)\ntask.wait(4)\nfoo:wait(5)\nlocal x = task.wait (6)', tostring(out))
+	assert(out == 'task.wait(1)\nprint("wait(2)") -- wait(3)\ntask.wait(4)\nfoo:wait(5)\nwhile task.wait (6) do end', tostring(out))
 	assert(Rules.quickFix("task.wait(1)", "task.wait") == nil, "nothing to fix")
 	expectNo(scan("server", out :: string), "P1")
+end)
+
+test("safe fixes: never rewrite wait() when its result is used", function()
+	local src = "local dt, t = wait(1)\nwait(2)"
+	assert(Rules.quickFix(src, "task.wait") == nil, "must not touch a script where the result is used")
+	local f = scan("server", src)
+	expectRule(f, "P1")
+	for _, x in f.findings do
+		if x.rule == "P1" then
+			assert(x.fixable == nil, "not offered as 1-click")
+			assert(x.fix:find("by hand"), x.fix)
+		end
+	end
+end)
+
+test("safe fixes: a script's own wait/spawn/delay is left alone", function()
+	expectNo(scan("server", "local function wait(n) return n end\nwait(1)"), "P1")
+	expectNo(scan("server", "local spawn = require(script.Spawner)\nspawn(enemy)"), "P1")
+	expectNo(scan("server", "local function run(delay)\n\tdelay(1)\nend"), "P1")
+end)
+
+test("safe fixes: spawn becomes task.defer, which keeps its timing", function()
+	assert(Rules.quickFix("spawn(fn)", "task.defer") == "task.defer(fn)")
+	local ch = Rules.previewFix("x = 1\nspawn(a) spawn(b)", "task.defer")
+	assert(#ch == 1 and ch[1].line == 2 and ch[1].after == "task.defer(a) task.defer(b)", ch[1] and ch[1].after)
+end)
+
+test("A1: LoadAnimation on the Humanoid, not on the Animator", function()
+	expectRule(scan("client", "local track = humanoid:LoadAnimation(anim)"), "A1")
+	expectRule(scan("server", "char.Humanoid:LoadAnimation(anim):Play()"), "A1")
+	expectNo(scan("client", "local track = humanoid:WaitForChild(\"Animator\"):LoadAnimation(anim)"), "A1")
+	expectNo(scan("client", "local track = animator:LoadAnimation(anim)"), "A1")
+	expectNo(scan("client", "-- humanoid:LoadAnimation(anim) is deprecated"), "A1")
 end)
 
 test("views keep byte length so lines line up", function()
@@ -303,7 +336,7 @@ test("options.disabled turns rules off", function()
 end)
 
 test("every rule has catalogue info with examples", function()
-	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3" }
+	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3", "A1" }
 	for _, id in ids do
 		local info = Rules.RULE_BY_ID[id]
 		assert(info and info.name ~= "" and info.bad ~= "" and info.good ~= "", "missing info for " .. id)

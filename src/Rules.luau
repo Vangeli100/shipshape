@@ -34,7 +34,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.5.0"
+Rules.VERSION = "0.6.0"
 
 -- Lexing ---------------------------------------------------------------------
 
@@ -513,8 +513,25 @@ table.insert(perScript, function(c: Ctx): { Finding }
 end)
 
 -- P1: deprecated globals (quick-fixable)
+-- What each old global becomes. spawn() waits a frame before running, so task.defer (not task.spawn)
+-- keeps the same timing.
+local REPLACEMENT = { wait = "wait", spawn = "defer", delay = "delay" }
+
+-- True if the script makes its own `name` (a local, a function or a parameter), so calls aren't the global.
+local function shadows(code: string, name: string): boolean
+	local n = "%f[%w_]" .. name .. "%f[^%w_]"
+	return code:find("local%s+function%s+" .. name .. "%f[^%w_]") ~= nil
+		or code:find("%f[%w_]function%s+" .. name .. "%s*%(") ~= nil
+		or code:find("local%s+[%w_%s,]-" .. n) ~= nil
+		or code:find("function%s*[%w_%.:]*%s*%([^%)]-" .. n) ~= nil
+		or code:find("for%s+[%w_%s,]-" .. n .. "[%w_%s,]-%s+in%f[%W]") ~= nil
+end
+
 local function deprecatedCalls(code: string, starts: { number }, name: string): { number }
 	local out = {}
+	if shadows(code, name) then
+		return out
+	end
 	for pos in code:gmatch("()%f[%w_]" .. name .. "%s*%(") do
 		local prev = if pos > 1 then code:sub(pos - 1, pos - 1) else ""
 		local lineStart = starts[lineAt(starts, pos)]
@@ -525,15 +542,51 @@ local function deprecatedCalls(code: string, starts: { number }, name: string): 
 	return out
 end
 
+-- A call is safe to rewrite when its result isn't used, or only as a condition: wait() returns two values
+-- and task.wait() one, so `local a, b = wait()` would change meaning.
+local function safeToRewrite(code: string, pos: number, name: string): boolean
+	if name ~= "wait" then
+		return true -- spawn/delay results are never meaningful
+	end
+	local before = code:sub(1, pos - 1):gsub("%s+$", "")
+	if before == "" then
+		return true
+	end
+	for _, kw in { "do", "then", "else", "repeat", "while", "until", "end", "and", "or", "not" } do
+		if before:sub(-#kw) == kw and not before:sub(-#kw - 1, -#kw - 1):match("[%w_]") then
+			return true
+		end
+	end
+	local last = before:sub(-1)
+	-- a new statement starts after `)` `]` `}` an identifier/number or `;` on a previous line
+	local lineBreak = code:sub(1, pos - 1):match("\n%s*$") ~= nil
+	return last == ";" or (lineBreak and (last:match("[%w_%)%]}\"']") ~= nil))
+end
+
 table.insert(perScript, function(c: Ctx): { Finding }
 	local out = {}
 	for _, name in { "wait", "spawn", "delay" } do
 		local calls = deprecatedCalls(c.code, c.starts, name)
 		if #calls > 0 then
+			local new = "task." .. REPLACEMENT[name]
+			local unsafe = 0
+			for _, pos in calls do
+				if not safeToRewrite(c.code, pos, name) then
+					unsafe += 1
+				end
+			end
+			local fix = new .. "() is more accurate and isn't throttled."
+			if unsafe > 0 then
+				fix ..= (" Change it by hand: %s uses the value wait() returns, and task.wait() returns different values."):format(
+					if unsafe == 1 then "one call" else unsafe .. " calls")
+			else
+				fix ..= " Fix it shows the exact change first."
+			end
 			local f = finding("P1", "low", c.s, c.line(calls[1]),
-				if #calls == 1 then "Old " .. name .. "() instead of task." .. name .. "()" else ("Old %s() used %d times"):format(name, #calls),
-				"task." .. name .. "() is more accurate and isn't throttled. Shipshape can fix this for you.")
-			f.fixable = "task." .. name
+				if #calls == 1 then "Old " .. name .. "() instead of " .. new .. "()" else ("Old %s() used %d times"):format(name, #calls), fix)
+			if unsafe == 0 then
+				f.fixable = new
+			end
 			table.insert(out, f)
 		end
 	end
@@ -563,6 +616,18 @@ table.insert(perScript, function(c: Ctx): { Finding }
 	if p then
 		return { finding("P3", "low", c.s, c.line(p), "Instance.new(class, parent) sets the parent too early",
 			"Setting Parent first makes Roblox replicate every later property change. Create it, set its properties, then set Parent last.") }
+	end
+	return {}
+end)
+
+-- A1: Humanoid:LoadAnimation / AnimationController:LoadAnimation are deprecated; load on the Animator.
+table.insert(perScript, function(c: Ctx): { Finding }
+	local lower = c.code:lower()
+	local p = lower:find("humanoid[%w_]*%s*:%s*loadanimation%s*%(")
+		or lower:find("animationcontroller[%w_]*%s*:%s*loadanimation%s*%(")
+	if p then
+		return { finding("A1", "low", c.s, c.line(p), "Animation loaded on the Humanoid instead of the Animator",
+			"Humanoid:LoadAnimation is deprecated and can replicate animations wrongly between client and server. Load it on the Animator inside the Humanoid: humanoid:WaitForChild(\"Animator\"):LoadAnimation(anim).") }
 	end
 	return {}
 end)
@@ -655,13 +720,16 @@ Rules.RULES = {
 		good = "Players.PlayerRemoving:Connect(save)\ngame:BindToClose(function()\n\tfor _, p in Players:GetPlayers() do save(p) end\nend)" },
 	{ id = "P1", group = "Performance", name = "Old wait/spawn/delay",
 		bad = "wait(1)\nspawn(fn)",
-		good = "task.wait(1)\ntask.spawn(fn)" },
+		good = "task.wait(1)\ntask.defer(fn)" },
 	{ id = "P2", group = "Performance", name = "Loop that never waits",
 		bad = "while true do\n\tpart.CFrame *= spin\nend",
 		good = "RunService.Heartbeat:Connect(function(dt)\n\tpart.CFrame *= spin\nend)" },
 	{ id = "P3", group = "Performance", name = "Parent set too early",
 		bad = "local p = Instance.new(\"Part\", workspace)\np.Size = size",
 		good = "local p = Instance.new(\"Part\")\np.Size = size\np.Parent = workspace" },
+	{ id = "A1", group = "Animation", name = "LoadAnimation on the Humanoid",
+		bad = "local track = humanoid:LoadAnimation(runAnim)",
+		good = "local animator = humanoid:WaitForChild(\"Animator\")\nlocal track = animator:LoadAnimation(runAnim)" },
 }
 Rules.RULE_BY_ID = {}
 for _, r in Rules.RULES do
@@ -863,24 +931,60 @@ end
 
 -- Quick fixes -----------------------------------------------------------------
 -- Returns the fixed source, or nil if there's nothing to fix. Only touches real code, never strings or comments.
-function Rules.quickFix(source: string, fixable: string): string?
-	local name = fixable:match("^task%.(%a+)$")
+local OLD_NAME = { ["task.wait"] = "wait", ["task.defer"] = "spawn", ["task.delay"] = "delay", ["task.spawn"] = "spawn" }
+
+-- The lines Fix it would change: { line, before, after }. Empty if it isn't safe to change automatically.
+function Rules.previewFix(source: string, fixable: string): { { line: number, before: string, after: string } }
+	local name = OLD_NAME[fixable]
 	if not name then
-		return nil
+		return {}
 	end
 	local code = views(source)
-	local positions = deprecatedCalls(code, lineStarts(source), name)
-	if #positions == 0 then
+	local starts = lineStarts(source)
+	local positions = deprecatedCalls(code, starts, name)
+	for _, pos in positions do
+		if not safeToRewrite(code, pos, name) then
+			return {}
+		end
+	end
+	local lines = string.split(source, "\n")
+	local byLine: { [number]: { number } } = {}
+	local order = {}
+	for _, pos in positions do
+		local ln = lineAt(starts, pos)
+		if not byLine[ln] then
+			byLine[ln] = {}
+			table.insert(order, ln)
+		end
+		table.insert(byLine[ln], pos - starts[ln] + 1)
+	end
+	local out = {}
+	local new = fixable:match("^task%.(%a+)$")
+	for _, ln in order do
+		local text = lines[ln]
+		local cols = byLine[ln]
+		table.sort(cols, function(a, b) return a > b end)
+		local after = text
+		for _, col in cols do
+			after = after:sub(1, col - 1) .. "task." .. new .. after:sub(col + #name)
+		end
+		table.insert(out, { line = ln, before = text, after = after })
+	end
+	return out
+end
+
+-- Returns the fixed source, or nil if there's nothing to fix or it isn't safe. Only touches real code,
+-- never strings or comments, and only calls whose result isn't used in a way the new function changes.
+function Rules.quickFix(source: string, fixable: string): string?
+	local changes = Rules.previewFix(source, fixable)
+	if #changes == 0 then
 		return nil
 	end
-	local parts, last = {}, 1
-	for _, pos in positions do
-		table.insert(parts, source:sub(last, pos - 1))
-		table.insert(parts, "task.")
-		last = pos
+	local lines = string.split(source, "\n")
+	for _, ch in changes do
+		lines[ch.line] = ch.after
 	end
-	table.insert(parts, source:sub(last))
-	return table.concat(parts)
+	return table.concat(lines, "\n")
 end
 
 -- Adds `-- shipshape: ignore RULE` above `line` (same indentation). If that comment is already there,
