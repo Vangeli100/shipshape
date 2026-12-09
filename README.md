@@ -4,6 +4,8 @@ A Studio plugin. Click **Check game** and Shipshape reads every script in your p
 you can click to jump straight to the line. It never edits, deletes or uploads anything.
 
 ## What it checks (v0.1)
+Purchase rules follow Roblox's own receipt-audit guidance (the `rbx-process-receipt-misuse` Studio skill).
+
 | Rule | Severity | Finds |
 |---|---|---|
 | S1 | medium | RemoteEvent handlers that use client arguments without `typeof` checks |
@@ -11,9 +13,10 @@ you can click to jump straight to the line. It never edits, deletes or uploads a
 | S3 | medium | Server calling `InvokeClient` (a client can hang the server) |
 | S4 | high | `loadstring` or `require(<asset id>)`, the usual backdoor patterns |
 | S5 | medium | LocalScripts changing leaderstats (won't save or replicate) |
-| M1 | high | Developer products prompted but no `ProcessReceipt` anywhere |
-| M2 | high | `ProcessReceipt` that never tracks `PurchaseId` (double grants) |
-| M3 | high | `ProcessReceipt` set in more than one script (only one works) |
+| M1 | high / medium | Purchases granted from `PromptProductPurchaseFinished` (Store-tab buyers get nothing), or products sold with no `ProcessReceipt` |
+| M2 | medium | `ProcessReceipt` that never tracks `PurchaseId` (double grants) |
+| M3 | medium | `ProcessReceipt` set in more than one script (only one works) |
+| M4 | high | `Players.LocalPlayer` used inside a server `ProcessReceipt` (always nil) |
 | D1 | medium | `SetAsync` on player data (recommends UpdateAsync / ProfileStore) |
 | D2 | high | DataStore calls with no `pcall` / retry wrapper nearby |
 | D3 | medium | Saving on PlayerRemoving without `BindToClose` |

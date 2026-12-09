@@ -78,8 +78,33 @@ test("S5: LocalScript editing leaderstats", function()
 	expectNo(scan("client", "print(player.leaderstats.Coins.Value == 5)"), "S5")
 end)
 
-test("M1: products prompted but no ProcessReceipt", function()
-	expectRule(scan("client", "MarketplaceService:PromptProductPurchase(player, 123)"), "M1")
+test("M1: prompt with no ProcessReceipt is a medium review item", function()
+	local r = scan("client", "MarketplaceService:PromptProductPurchase(player, 123)")
+	expectRule(r, "M1")
+	assert(r.findings[1].severity == "medium")
+end)
+
+test("M1: granting from PromptProductPurchaseFinished is high", function()
+	local r = scan("server", [[
+MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, productId, bought)
+	if bought then coins.Value += 100 end
+end)]])
+	expectRule(r, "M1")
+	assert(r.findings[1].severity == "high")
+end)
+
+test("M4: LocalPlayer in server ProcessReceipt", function()
+	expectRule(scan("server", [[
+MPS.ProcessReceipt = function(receipt)
+	local p = Players.LocalPlayer
+	if receipt.PurchaseId then end
+end]]), "M4")
+	expectNo(scan("server", [[
+MPS.ProcessReceipt = function(receipt)
+	local p = Players:GetPlayerByUserId(receipt.PlayerId)
+	if not p then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local id = receipt.PurchaseId
+end]]), "M4")
 end)
 
 test("M2: ProcessReceipt without PurchaseId", function()

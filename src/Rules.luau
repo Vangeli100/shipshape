@@ -163,8 +163,22 @@ end)
 table.insert(perScript, function(s, src)
 	local p = src:find("ProcessReceipt%s*=")
 	if p and not src:find("PurchaseId") then
-		return { finding("M2", "high", s, lineOf(src, p), "ProcessReceipt doesn't track PurchaseId",
+		return { finding("M2", "medium", s, lineOf(src, p), "ProcessReceipt doesn't track PurchaseId",
 			"Roblox can call ProcessReceipt more than once for the same purchase. Save receipt.PurchaseId with the player's data and skip ids you've already granted (ProfileStore + a purchase history works well).") }
+	end
+	return {}
+end)
+
+-- M4: Players.LocalPlayer inside a server-side ProcessReceipt (always nil there)
+table.insert(perScript, function(s, src)
+	if s.kind == "client" then
+		return {}
+	end
+	local p = src:find("ProcessReceipt%s*=")
+	local q = p and src:find("LocalPlayer", p)
+	if q then
+		return { finding("M4", "high", s, lineOf(src, q), "ProcessReceipt uses LocalPlayer on the server",
+			"LocalPlayer is always nil on the server, so the grant fails. Use Players:GetPlayerByUserId(receipt.PlayerId) and return NotProcessedYet if the player or their data isn't ready.") }
 	end
 	return {}
 end)
@@ -231,12 +245,16 @@ end)
 local function projectRules(scripts: { Script }, srcs: { string }): { Finding }
 	local out = {}
 	local receiptScripts, prompts, removing, bindClose = {}, nil :: Script?, nil :: Script?, false
+	local finishedGrant: Script? = nil
 	for i, s in scripts do
 		local src = srcs[i]
 		if src:find("ProcessReceipt%s*=") then
 			table.insert(receiptScripts, s)
 		end
-		if not prompts and src:find("PromptProductPurchase") then
+		if s.kind ~= "client" and not finishedGrant and src:find("PromptProductPurchaseFinished%s*:%s*Connect") then
+			finishedGrant = s
+		end
+		if not prompts and src:find("PromptProductPurchase%s*%(") then
 			prompts = s
 		end
 		if s.kind ~= "client" and src:find("PlayerRemoving") and src:find("Async%s*%(") then
@@ -246,13 +264,16 @@ local function projectRules(scripts: { Script }, srcs: { string }): { Finding }
 			bindClose = true
 		end
 	end
-	if prompts and #receiptScripts == 0 then
-		table.insert(out, finding("M1", "high", prompts :: Script, nil, "Game sells developer products but never sets ProcessReceipt",
-			"Without MarketplaceService.ProcessReceipt the purchase is never granted. Set it once, in one server Script."))
+	if #receiptScripts == 0 and finishedGrant then
+		table.insert(out, finding("M1", "high", finishedGrant :: Script, nil, "Purchases are granted from PromptProductPurchaseFinished, not ProcessReceipt",
+			"That event only fires for players in your game, so people who buy from the Store tab never get their item. Grant in MarketplaceService.ProcessReceipt and return PurchaseGranted only after the grant is saved."))
+	elseif #receiptScripts == 0 and prompts then
+		table.insert(out, finding("M1", "medium", prompts :: Script, nil, "Developer products are sold but nothing sets ProcessReceipt",
+			"Roblox auto-approves the purchase, so players pay but nothing is granted. If these aren't donations, grant items in one ProcessReceipt callback."))
 	end
 	if #receiptScripts > 1 then
 		for _, s in receiptScripts do
-			table.insert(out, finding("M3", "high", s, nil, "ProcessReceipt is set in " .. #receiptScripts .. " scripts",
+			table.insert(out, finding("M3", "medium", s, nil, "ProcessReceipt is set in " .. #receiptScripts .. " scripts",
 				"Only the last one assigned works, so the others' products are never granted. Handle every product in one callback."))
 		end
 	end
@@ -286,7 +307,10 @@ function Rules.scan(scripts: { Script }): Report
 		if order[a.severity] ~= order[b.severity] then
 			return order[a.severity] < order[b.severity]
 		end
-		return a.path < b.path
+		if a.path ~= b.path then
+			return a.path < b.path
+		end
+		return (a.line or 0) < (b.line or 0)
 	end)
 	local counts = { high = 0, medium = 0, low = 0 }
 	local penalty, lowPenalty = 0, 0
