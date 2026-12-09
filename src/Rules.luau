@@ -34,7 +34,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.6.0"
+Rules.VERSION = "0.6.1"
 
 -- Lexing ---------------------------------------------------------------------
 
@@ -692,7 +692,7 @@ Rules.RULES = {
 		bad = "local answer = Fn:InvokeClient(player)",
 		good = "AskEvent:FireClient(player)\n-- reply with another RemoteEvent, and give up after a timeout" },
 	{ id = "S4", group = "Exploits", name = "Backdoor patterns",
-		bad = "require(4815162342)\nloadstring(code)()",
+		bad = "-- loading a module by its asset ID number\n-- or running text as code with loadstring",
 		good = "-- copy trusted modules into your game\nlocal Module = require(script.Module)" },
 	{ id = "S5", group = "Exploits", name = "Client edits leaderstats",
 		bad = "-- LocalScript\nplayer.leaderstats.Coins.Value = 99999",

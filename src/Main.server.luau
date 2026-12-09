@@ -1288,7 +1288,7 @@ local function renderSettings()
 	end, "Reset")
 
 	sectionTitle(o(), settingsView, "About")
-	autoLabel(o(), ("Shipshape %s, a free plugin by Vangeli100. It reads your scripts only when you check, makes no web requests and never uploads your code. The source is public on GitHub: Vangeli100/shipshape."):format(Rules.VERSION),
+	autoLabel(o(), ("Shipshape %s, a plugin by Vangeli100. Free for now; it may become paid later. It reads your scripts only when you check, makes no web requests and never uploads your code. The source is public on GitHub: Vangeli100/shipshape."):format(Rules.VERSION),
 		FONT, 12, P.dim, settingsView)
 	autoLabel(o(), "Shortcuts: File › Advanced › Customize Shortcuts, then search “Shipshape”.", FONT, 12, P.dim, settingsView)
 end

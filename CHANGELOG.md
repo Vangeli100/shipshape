@@ -1,4 +1,8 @@
 # Changelog
+## 0.6.1 (2026-12-09)
+- The backdoor rule's example is now described in words, so the plugin no longer contains code that looks like a backdoor.
+- About now says Shipshape is free for now and may become paid later.
+
 ## 0.6.0 (2026-12-09), first public release
 - On the Roblox Creator Store: https://create.roblox.com/store/asset/128158837676430 (free for now; it may become paid later).
 
