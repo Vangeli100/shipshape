@@ -1,0 +1,24 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Luau
+        run: |
+          curl -sSL -o luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip -q luau.zip -d "$HOME/luau"
+          echo "$HOME/luau" >> "$GITHUB_PATH"
+      - name: Rule tests
+        run: luau tests/run.luau
+      - name: Website demo matches the real rules
+        run: python3 tests/run_fixtures.py
+      - name: Build the plugin from source
+        run: python3 tools/build_plugin.py
+      - name: Safety check (no web requests, outside code, purchases or teleports; download matches source)
+        run: python3 tests/safety_check.py
