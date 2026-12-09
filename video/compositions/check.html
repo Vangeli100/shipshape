@@ -1,42 +1,34 @@
 <template>
   <style>
-    #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #root .col { position: absolute; left: 160px; top: 0; width: 820px; height: 1080px; display: flex; flex-direction: column; justify-content: center; }
-    #root .col.wide { width: 1600px; }
-    #root .h { font-size: 84px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.06; }
-    #root .h.big { font-size: 104px; }
-    #root .sub { font-size: 36px; line-height: 1.45; color: #AFC2CC; margin-top: 28px; max-width: 760px; }
-    #root .sub b { color: #F3F6F7; font-weight: 600; }
-    #root .sub code, #root .h code { font-family: "JetBrains Mono", monospace; font-size: 0.9em; color: #F3F6F7; }
-    #root .kick { font-size: 32px; font-weight: 700; color: #E84D27; margin-bottom: 22px; }
-    #root .panel { position: absolute; left: 1110px; top: 125px; width: 554px; height: 830px; border-radius: 16px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.45); background: #1B1C1F; }
+    #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #1D1D1F; }
+    #root .top { position: absolute; left: 0; right: 0; top: 96px; text-align: center; }
+    #root .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    #root .h { font-size: 76px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; }
+    #root .h.xl { font-size: 120px; letter-spacing: -0.04em; }
+    #root .sub { font-size: 34px; line-height: 1.4; color: #6E6E73; margin-top: 18px; font-weight: 500; }
+    #root .panel { position: absolute; left: 683px; top: 360px; width: 554px; height: 830px; border-radius: 18px; overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); background: #1B1C1F; }
     #root .panel img { position: absolute; left: 0; top: 0; width: 554px; height: 830px; display: block; }
-
-    #chk-num { font-size: 240px; font-weight: 800; color: #E84D27; letter-spacing: -0.04em; line-height: 1; }
-    #chk-num small { font-size: 64px; color: #AFC2CC; letter-spacing: 0; font-weight: 600; }
+    #root .zoomer { position: absolute; inset: 0; }
 
   </style>
   <div id="root" data-composition-id="check" data-width="1920" data-height="1080">
-    <div id="chk-panel" class="panel clip" data-start="0" data-duration="10"><img src="assets/ui-issues.jpg" alt="Shipshape showing 10 issues in a sample game"></div>
-    <div id="chk-t1" class="col clip" data-start="0" data-duration="4.2"><div class="h">One click checks every script.</div><div class="sub">Server scripts, LocalScripts and modules. Nothing runs and nothing is uploaded.</div></div>
-    <div id="chk-t2" class="col clip" data-start="4.2" data-duration="5.8"><div id="chk-num"><span id="chk-count">100</span><small> / 100</small></div><div class="h">Not safe to launch yet.</div><div class="sub">A real check of the sample game: 10 issues, 4 of them serious.</div></div>
+    <div id="ck-t1" class="top clip" data-start="0" data-duration="4"><div class="h">One click checks every script.</div><div class="sub">16 checks for exploits, purchases, saving, performance and animation.</div></div>
+    <div id="ck-t2" class="top clip" data-start="4" data-duration="4"><div class="h">10 issues. Sorted by how serious.</div><div class="sub">Nothing runs, and nothing leaves your computer.</div></div>
+    <div id="ck-p" class="panel clip" data-start="0" data-duration="8"><img src="assets/ui-issues.jpg" alt="Shipshape showing 10 issues in a sample game"></div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    const inText = (sel, at, stagger = 0.12) => tl.fromTo(sel, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out", stagger, immediateRender: false }, at);
-    const outText = (sel, at) => tl.to(sel, { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" }, at);
-    const inPanel = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, at);
-    const outPanel = (sel, at) => tl.to(sel, { opacity: 0, y: 20, duration: 0.35, ease: "power2.in" }, at);
-    const zoom = (sel, origin, scale, at, duration = 0.9) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power3.inOut" }, at); };
+    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger, immediateRender: false }, at);
+    const fadeOut = (sel, at, duration = 0.45) => tl.to(sel, { opacity: 0, duration, ease: "power1.inOut" }, at);
+    const rise = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 120 }, { opacity: 1, y: 0, duration: 1.1, ease: "power3.out" }, at);
+    const zoom = (sel, origin, scale, at, duration = 1.0) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power2.inOut" }, at); };
 
-    inPanel("#chk-panel", 0.1);
-    inText("#chk-t1 > *", 0.4);
-    outText("#chk-t1 > *", 3.9);
-    inText("#chk-num", 4.3);
-    const c = { v: 100 };
-    tl.fromTo(c, { v: 100 }, { v: 12, duration: 1.6, ease: "power3.out", onUpdate: () => { document.querySelector("#chk-count").textContent = Math.round(c.v); } }, 4.4);
-    inText(["#chk-t2 .h", "#chk-t2 .sub"], 5.6);
-    outText("#chk-t2 > *", 9.65);
+    fadeIn("#ck-t1 > *", 0.2);
+    rise("#ck-p", 0.5);
+    fadeOut("#ck-t1", 3.6, 0.4);
+    fadeIn("#ck-t2 > *", 4.05);
+    fadeOut(["#ck-t2", "#ck-p"], 7.55);
 
     window.__timelines["check"] = tl;
   </script>

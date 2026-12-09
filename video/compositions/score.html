@@ -1,0 +1,36 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #1D1D1F; }
+    #root .top { position: absolute; left: 0; right: 0; top: 96px; text-align: center; }
+    #root .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    #root .h { font-size: 76px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; }
+    #root .h.xl { font-size: 120px; letter-spacing: -0.04em; }
+    #root .sub { font-size: 34px; line-height: 1.4; color: #6E6E73; margin-top: 18px; font-weight: 500; }
+    #root .panel { position: absolute; left: 683px; top: 360px; width: 554px; height: 830px; border-radius: 18px; overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); background: #1B1C1F; }
+    #root .panel img { position: absolute; left: 0; top: 0; width: 554px; height: 830px; display: block; }
+    #root .zoomer { position: absolute; inset: 0; }
+
+    #sc-num { font-size: 220px; font-weight: 700; letter-spacing: -0.05em; color: #D2382B; line-height: 1; font-variant-numeric: tabular-nums; }
+    #sc-num small { font-size: 64px; color: #6E6E73; letter-spacing: -0.01em; font-weight: 600; }
+
+  </style>
+  <div id="root" data-composition-id="score" data-width="1920" data-height="1080">
+    <div id="sc" class="mid clip" data-start="0" data-duration="5"><div id="sc-num"><span id="sc-count">100</span><small> / 100</small></div><div class="h" style="margin-top:24px">A score for how ready you are.</div><div class="sub">This sample game isn’t safe to launch yet.</div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger, immediateRender: false }, at);
+    const fadeOut = (sel, at, duration = 0.45) => tl.to(sel, { opacity: 0, duration, ease: "power1.inOut" }, at);
+    const rise = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 120 }, { opacity: 1, y: 0, duration: 1.1, ease: "power3.out" }, at);
+    const zoom = (sel, origin, scale, at, duration = 1.0) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power2.inOut" }, at); };
+
+    fadeIn("#sc-num", 0.1, 0, 0.5);
+    const c = { v: 100 };
+    tl.fromTo(c, { v: 100 }, { v: 12, duration: 1.5, ease: "power2.out", onUpdate: () => { document.querySelector("#sc-count").textContent = Math.round(c.v); } }, 0.2);
+    fadeIn(["#sc .h", "#sc .sub"], 1.6, 0.25);
+    fadeOut("#sc", 4.5);
+
+    window.__timelines["score"] = tl;
+  </script>
+</template>

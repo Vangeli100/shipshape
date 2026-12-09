@@ -58,7 +58,7 @@ The plugin is plain Luau you can read. `tests/safety_check.py` runs on every pus
 
 ## Develop
 ```
-luau tests/run.luau            # 44 rule tests (no Studio needed)
+luau tests/run.luau            # 48 rule tests (no Studio needed)
 python3 tests/run_fixtures.py  # the website demo must match the real rules
 python3 tests/safety_check.py  # no web requests, outside code, purchases or teleports
 python3 tools/build_plugin.py  # build dist/Shipshape.rbxmx (--install: into Studio, --publish: into docs/download)

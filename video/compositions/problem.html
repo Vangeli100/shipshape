@@ -1,0 +1,33 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #1D1D1F; }
+    #root .top { position: absolute; left: 0; right: 0; top: 96px; text-align: center; }
+    #root .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    #root .h { font-size: 76px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; }
+    #root .h.xl { font-size: 120px; letter-spacing: -0.04em; }
+    #root .sub { font-size: 34px; line-height: 1.4; color: #6E6E73; margin-top: 18px; font-weight: 500; }
+    #root .panel { position: absolute; left: 683px; top: 360px; width: 554px; height: 830px; border-radius: 18px; overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.08); background: #1B1C1F; }
+    #root .panel img { position: absolute; left: 0; top: 0; width: 554px; height: 830px; display: block; }
+    #root .zoomer { position: absolute; inset: 0; }
+
+    #pr-list { color: #D2382B; }
+
+  </style>
+  <div id="root" data-composition-id="problem" data-width="1920" data-height="1080">
+    <div id="pr" class="mid clip" data-start="0" data-duration="5"><div class="h">Some bugs only show up</div><div class="h">when real players join.</div><div id="pr-list" class="sub">Exploits. Lost purchases. Lost saves.</div></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger, immediateRender: false }, at);
+    const fadeOut = (sel, at, duration = 0.45) => tl.to(sel, { opacity: 0, duration, ease: "power1.inOut" }, at);
+    const rise = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 120 }, { opacity: 1, y: 0, duration: 1.1, ease: "power3.out" }, at);
+    const zoom = (sel, origin, scale, at, duration = 1.0) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power2.inOut" }, at); };
+
+    fadeIn("#pr .h", 0.15, 0.35);
+    fadeIn("#pr-list", 1.4, 0, 0.8);
+    fadeOut("#pr", 4.5);
+
+    window.__timelines["problem"] = tl;
+  </script>
+</template>

@@ -6,28 +6,26 @@
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
     <style>
       * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #0F2A3D; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #F5F5F7; }
       #root { width: 100%; height: 100%; position: relative; font-family: Inter, sans-serif; }
-      #ground { position: absolute; inset: 0; background: #0F2A3D; }
-      #waterline { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; background: #B8342A; }
+      #ground { position: absolute; inset: 0; background: #F5F5F7; }
+      
     </style>
   </head>
   <body>
-    <div id="root" data-composition-id="main" data-start="0" data-duration="87" data-width="1920" data-height="1080">
+    <div id="root" data-composition-id="main" data-start="0" data-duration="56" data-width="1920" data-height="1080">
       <div id="ground"></div>
-      <div id="waterline"></div>
-      <div id="hook" data-composition-id="hook" data-composition-src="compositions/hook.html" data-start="0" data-duration="7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="intro" data-composition-id="intro" data-composition-src="compositions/intro.html" data-start="7" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="install" data-composition-id="install" data-composition-src="compositions/install.html" data-start="12" data-duration="13" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="check" data-composition-id="check" data-composition-src="compositions/check.html" data-start="25" data-duration="10" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="where" data-composition-id="where" data-composition-src="compositions/where.html" data-start="35" data-duration="8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="fix" data-composition-id="fix" data-composition-src="compositions/fix.html" data-start="43" data-duration="10" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="safefix" data-composition-id="safefix" data-composition-src="compositions/safefix.html" data-start="53" data-duration="7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="tune" data-composition-id="tune" data-composition-src="compositions/tune.html" data-start="60" data-duration="8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="checks" data-composition-id="checks" data-composition-src="compositions/checks.html" data-start="68" data-duration="6" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="safe" data-composition-id="safe" data-composition-src="compositions/safe.html" data-start="74" data-duration="7" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <div id="outro" data-composition-id="outro" data-composition-src="compositions/outro.html" data-start="81" data-duration="6" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
-      <audio id="score" src="assets/score.wav" data-start="0" data-duration="87" data-track-index="2" data-volume="1"></audio>
+      <div id="open" data-composition-id="open" data-composition-src="compositions/open.html" data-start="0" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="problem" data-composition-id="problem" data-composition-src="compositions/problem.html" data-start="5" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="check" data-composition-id="check" data-composition-src="compositions/check.html" data-start="10" data-duration="8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="score" data-composition-id="score" data-composition-src="compositions/score.html" data-start="18" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="where" data-composition-id="where" data-composition-src="compositions/where.html" data-start="23" data-duration="6" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="fix" data-composition-id="fix" data-composition-src="compositions/fix.html" data-start="29" data-duration="8" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="safefix" data-composition-id="safefix" data-composition-src="compositions/safefix.html" data-start="37" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="yours" data-composition-id="yours" data-composition-src="compositions/yours.html" data-start="42" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="trust" data-composition-id="trust" data-composition-src="compositions/trust.html" data-start="47" data-duration="4" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="end" data-composition-id="end" data-composition-src="compositions/end.html" data-start="51" data-duration="5" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <audio id="score" src="assets/score.wav" data-start="0" data-duration="56" data-track-index="2" data-volume="1"></audio>
     </div>
     <script>
       window.__timelines = window.__timelines || {};
