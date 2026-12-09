@@ -180,6 +180,14 @@ test("score: clean game is 100, high issues cost 15, low capped", function()
 	assert(Rules.scan(lows).score == 90, "low issues must be capped at -10")
 end)
 
+test("D3: a mention of BindToClose in a string doesn't count as a call", function()
+	local r = Rules.scan({
+		{ path = "Data", kind = "server", source = 'game.Players.PlayerRemoving:Connect(function(p) pcall(function() store:UpdateAsync(p.UserId, f) end) end)' },
+		{ path = "Help", kind = "module", source = 'return "Add game:BindToClose and wait"' },
+	})
+	expectRule(r, "D3")
+end)
+
 test("findings sorted high before medium before low", function()
 	local r = scan("server", "wait(1)\nstore:SetAsync(k, v)")
 	local order = { high = 1, medium = 2, low = 3 }

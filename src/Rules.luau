@@ -260,7 +260,7 @@ local function projectRules(scripts: { Script }, srcs: { string }): { Finding }
 		if s.kind ~= "client" and src:find("PlayerRemoving") and src:find("Async%s*%(") then
 			removing = s
 		end
-		if src:find("BindToClose") then
+		if src:find("BindToClose%s*%(") then -- a real call, not a mention in a string
 			bindClose = true
 		end
 	end

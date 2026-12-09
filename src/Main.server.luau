@@ -18,7 +18,7 @@ local COLORS = {
 }
 
 local toolbar = plugin:CreateToolbar("Shipshape")
-local button = toolbar:CreateButton("Shipshape", "Check this game before you launch", "rbxassetid://0", "Check game")
+local button = toolbar:CreateButton("Shipshape", "Check this game before you launch", "", "Check game")
 button.ClickableWhenViewportHidden = true
 
 local widget = plugin:CreateDockWidgetPluginGui("ShipshapeWidget",
