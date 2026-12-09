@@ -564,11 +564,11 @@ table.insert(perScript, function(c: Ctx): { Finding }
 end)
 
 -- Project-wide rules ---------------------------------------------------------
-local function projectRules(ctxs: { Ctx }, sessionLibrary: boolean): { Finding }
+local function projectRules(ctxs: { Ctx }): { Finding }
 	local out = {}
 	local receipts: { Script } = {}
 	local prompts: Script?, removing: Script?, finishedGrant: Script? = nil, nil, nil
-	local bindClose = sessionLibrary -- ProfileStore & co. save on shutdown themselves
+	local bindClose = false
 	for _, c in ctxs do
 		if c.code:find("ProcessReceipt%s*=[^=]") then
 			table.insert(receipts, c.s)
@@ -616,12 +616,8 @@ function Rules.scan(scripts: { Script }): Report
 	local ignored = 0
 	local ctxs: { Ctx } = {}
 	local ignoreMaps = {}
-	local sessionLibrary = false
 	for _, s in scripts do
 		local lib = detectLibrary(s.source)
-		if lib and lib ~= "Promise" then
-			sessionLibrary = true
-		end
 		local map, whole = ignoreMap(s.source)
 		if lib then
 			table.insert(skipped, { path = s.path, reason = "Trusted library: " .. lib })
@@ -660,7 +656,7 @@ function Rules.scan(scripts: { Script }): Report
 			end
 		end
 	end
-	for _, f in projectRules(ctxs, sessionLibrary) do
+	for _, f in projectRules(ctxs) do
 		add(f)
 	end
 	table.sort(findings, function(a, b)

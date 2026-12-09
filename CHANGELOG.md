@@ -13,7 +13,12 @@
 - Plugin rebuilt: Studio theme support, verdict, severity filters, search, Fix it (undoable), Hide in this script, auto-check, export report, skipped/ignored footer.
 - `tools/build_plugin.py` builds the .rbxmx directly (no copy-paste into Studio). `tools/make_icons.py` draws the icon.
 - Website in `docs/` with a live demo backed by `tests/fixtures` (checked by `tests/run_fixtures.py`).
-- 35 rule tests + fixture test. **Not yet re-run inside Studio** (Studio was closed when v0.2 was built).
+- 35 rule tests + fixture test.
+- **Verified in Roblox Studio (2026-12-08):** with the sample game plus the real ProfileStore module, the rules gave score 14 and all 9 planted issues
+  in about 4 ms, and ProfileStore was skipped as trusted. The plugin window loaded in dark theme without errors. The severity filter and Fix it
+  (`wait(1)` -> `task.wait(1)`, then an automatic re-check) both worked.
+- Studio testing found that the "a session library handles shutdown" shortcut hid a real D3 on another script. Removed it, with a test.
+- The header and footer text fixes (shorter summary, "Auto: on", "trusted library") are built but not yet seen in Studio, which only reloads plugins on restart.
 
 ## 0.1.0 (2026-12-08, unreleased)
 - 12 rules across security (S1–S5), monetization (M1–M3), data (D1–D3) and code health (P1). Score out of 100.

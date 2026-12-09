@@ -184,14 +184,16 @@ local header = new("Frame", { Size = UDim2.new(1, 0, 0, 118), BackgroundTranspar
 
 local scoreLabel = label({ Size = UDim2.fromOffset(96, 58), FontFace = FONT_BLACK, TextSize = 54, Text = "–", TextXAlignment = Enum.TextXAlignment.Left, Parent = header })
 local verdict = label({ Position = UDim2.fromOffset(100, 4), Size = UDim2.new(1, -100, 0, 22), FontFace = FONT_BOLD, TextSize = 18, Text = "Ready when you are", Parent = header })
-local summary = label({ Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -100, 0, 34), TextSize = 13, TextYAlignment = Enum.TextYAlignment.Top,
+local summary = label({ Position = UDim2.fromOffset(100, 30), Size = UDim2.new(1, -100, 0, 34), TextSize = 13, TextYAlignment = Enum.TextYAlignment.Top,
 	Text = "Finds exploitable remotes, broken purchases and unsafe saves before players do.", Parent = header })
 
 local actions = new("Frame", { Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Parent = header },
 	{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
 local scanButton = pillButton("Check game", true, actions)
+scanButton.LayoutOrder = 1
 local autoButton = pillButton("", false, actions)
 local exportButton = pillButton("Export", false, actions)
+autoButton.LayoutOrder, exportButton.LayoutOrder = 2, 3
 
 -- Filters + search
 local filterBar = new("Frame", { Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Parent = root },
@@ -364,7 +366,7 @@ function render()
 	for _, f in themed do
 		f()
 	end
-	autoButton.Text = if autoCheck then "Auto-check: on" else "Auto-check: off"
+	autoButton.Text = if autoCheck then "Auto: on" else "Auto: off"
 	for _, c in list:GetChildren() do
 		if c:IsA("GuiObject") then
 			c:Destroy()
@@ -419,8 +421,8 @@ function render()
 	end
 	verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
 	summary.Text = if counts.all == 0
-		then ("%d scripts checked %s. No issues found. Still playtest with friends before launch."):format(report.scanned, ago())
-		else ("%d scripts checked %s. Click an issue to jump to the line."):format(report.scanned, ago())
+		then ("%d scripts checked %s. Still playtest with friends before launch."):format(report.scanned, ago())
+		else ("%d scripts checked %s."):format(report.scanned, ago())
 
 	local shown = 0
 	for i, f in report.findings do
@@ -435,7 +437,8 @@ function render()
 
 	local bits = {}
 	for _, s in report.skipped do
-		table.insert(bits, (s.path:match("([^%.]+)$") or s.path) .. " (" .. s.reason:gsub("^Trusted library: ", "trusted ") .. ")")
+		local reason = if s.reason:find("^Trusted library") then "trusted library" else s.reason
+		table.insert(bits, (s.path:match("([^%.]+)$") or s.path) .. " (" .. reason .. ")")
 	end
 	local foot = if #bits > 0 then "Skipped: " .. table.concat(bits, ", ") else ""
 	if report.ignored > 0 then

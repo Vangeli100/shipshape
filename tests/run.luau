@@ -286,12 +286,14 @@ test("v0.2: calls to a script's own GetAsync method aren't DataStore calls", fun
 	expectNo(scan("module", "function Store:GetAsync(k)\n\treturn cache[k]\nend\nlocal v = self.store:GetAsync(1)"), "D2")
 end)
 
-test("D3: a game with ProfileStore handles shutdown saves", function()
-	local r = Rules.scan({
-		{ path = "PS", kind = "module", source = "--[[ MAD STUDIO ProfileStore ]]\nreturn {}" },
+test("D3: ProfileStore in the game doesn't excuse other scripts' raw saves", function()
+	local ps = { path = "PS", kind = "module", source = "--[[ MAD STUDIO ProfileStore ]]\nreturn {}" }
+	expectRule(Rules.scan({ ps,
 		{ path = "Data", kind = "server", source = "Players.PlayerRemoving:Connect(function(p) pcall(function() s:UpdateAsync(p.UserId, f) end) end)" },
-	})
-	expectNo(r, "D3")
+	}), "D3")
+	expectNo(Rules.scan({ ps,
+		{ path = "Data", kind = "server", source = "Players.PlayerRemoving:Connect(function(p) local pr = Profiles[p] if pr then pr:EndSession() end end)\nlocal x = Store:StartSessionAsync(k)" },
+	}), "D3")
 end)
 
 test("findings sorted high before medium before low", function()
