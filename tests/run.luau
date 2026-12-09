@@ -341,6 +341,44 @@ test("score and findingKey", function()
 	assert(Rules.findingKey(f) == "D2|A|t")
 end)
 
+test("suggestions: ProfileStore for raw saves, never counted in score", function()
+	local r = Rules.scan({ { path = "Game.SSS.Data", kind = "server", source = "local ok = pcall(function() return game:GetService('DataStoreService'):GetDataStore('x') end)" } })
+	local ids = {}
+	for _, s in r.suggestions do
+		ids[s.id] = true
+	end
+	assert(ids.profilestore, "expected ProfileStore suggestion")
+	assert(r.score == Rules.score(r.findings), "suggestions must not touch the score")
+end)
+
+test("suggestions: mixed ProfileStore game names the raw script", function()
+	local r = Rules.scan({
+		{ path = "PS", kind = "module", source = "--[[ MAD STUDIO ProfileStore ]]\nreturn {}" },
+		{ path = "A.PlayerData", kind = "server", source = "local s = DSS:GetDataStore('x')" },
+		{ path = "A.Profiles", kind = "server", source = "local PS = require(game.ServerScriptService.ProfileStore)" },
+	})
+	local found
+	for _, s in r.suggestions do
+		if s.id == "profilestore-mixed" then found = s end
+	end
+	assert(found and found.title:find("PlayerData"), "expected mixed suggestion naming PlayerData")
+end)
+
+test("suggestions: quiet when the game already uses ProfileStore only", function()
+	local r = Rules.scan({
+		{ path = "A.Profiles", kind = "server", source = "local PS = require(game.ServerScriptService.ProfileStore)\nlocal Store = PS.New('x', {})" },
+	})
+	assert(#r.suggestions == 0, "no suggestions expected, got " .. #r.suggestions)
+end)
+
+test("suggestions: t library after 3 remote handlers, not when t is used", function()
+	local src = "A.OnServerEvent:Connect(f)\nB.OnServerEvent:Connect(f)\nC.OnServerInvoke = f"
+	local r = Rules.scan({ { path = "R", kind = "server", source = src } })
+	assert(r.suggestions[1] and r.suggestions[1].id == "t")
+	local r2 = Rules.scan({ { path = "R", kind = "server", source = "local t = require(RS.t)\n" .. src } })
+	assert(#r2.suggestions == 0)
+end)
+
 test("findings sorted high before medium before low", function()
 	local r = scan("server", "wait(1)\nstore:SetAsync(k, v)")
 	local order = { high = 1, medium = 2, low = 3 }

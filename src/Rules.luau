@@ -21,7 +21,10 @@ export type Finding = {
 	fix: string,
 	fixable: string?, -- id of an automatic fix Rules.quickFix can apply
 }
+-- A suggestion: never counted in the score, only shown when the code gives a reason for it.
+export type Suggestion = { id: string, kind: string, title: string, why: string, how: string }
 export type Report = {
+	suggestions: { Suggestion },
 	score: number,
 	findings: { Finding },
 	counts: { [string]: number },
@@ -224,6 +227,7 @@ local LIBRARIES = {
 	{ name = "Suphi's DataStore Module", match = { "Suphi", "DataStore" } },
 	{ name = "Lapis", match = { "Lapis", "session" } },
 	{ name = "Promise", match = { "evaera", "Promise" } },
+	{ name = "t", match = { "t: a runtime typechecker" } },
 }
 
 local function detectLibrary(raw: string): string?
@@ -684,6 +688,100 @@ end
 
 export type Options = { disabled: { [string]: boolean }? }
 
+-- Suggestions ------------------------------------------------------------------------------
+-- Honest by design: each one names what in the code triggered it, and none of them affect the score.
+local function requires(c, name: string): boolean
+	for args in c.text:gmatch("require%s*(%b())") do
+		if args:find(name, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+function Rules.suggest(ctxs: { any }, libs: { [string]: boolean }, scriptCount: number): { Suggestion }
+	local out: { Suggestion } = {}
+	local uses = table.clone(libs)
+	local rawSaves, handlers = {}, 0
+	for _, c in ctxs do
+		for _, name in { "ProfileStore", "ProfileService", "DataStore2", "Lapis" } do
+			if requires(c, name) then
+				uses[name] = true
+			end
+		end
+		if c.code:find("local%s+t%s*=%s*require") then
+			uses.t = true
+		end
+		if c.s.kind ~= "client" and c.code:find(":GetDataStore%s*%(") then
+			table.insert(rawSaves, c.s.path:match("([^%.]+)$") or c.s.path)
+		end
+		for _ in c.code:gmatch("%.OnServerEvent%s*:%s*Connect") do
+			handlers += 1
+		end
+		for _ in c.code:gmatch("%.OnServerInvoke%s*=") do
+			handlers += 1
+		end
+	end
+	local sessionLib = uses.ProfileStore or uses.ProfileService or uses.Lapis or libs["Suphi's DataStore Module"]
+
+	local function names(list: { string }): string
+		if #list <= 2 then
+			return table.concat(list, " and ")
+		end
+		return list[1] .. ", " .. list[2] .. " and " .. (#list - 2) .. " more"
+	end
+	if #rawSaves > 0 and not sessionLib then
+		table.insert(out, {
+			id = "profilestore", kind = "Library", title = "Consider ProfileStore for player data",
+			why = names(rawSaves) .. (if #rawSaves == 1 then " saves" else " save") .. " with DataStores directly. ProfileStore adds session locking, so a player who switches servers quickly can't load old data or duplicate items, and it retries and saves on shutdown for you.",
+			how = "Free and open source, by loleris (MAD STUDIO). Search “ProfileStore” on the Roblox DevForum. Your current saving can still be correct; this covers the hard edge cases.",
+		})
+	elseif #rawSaves > 0 and uses.ProfileStore then
+		table.insert(out, {
+			id = "profilestore-mixed", kind = "Library", title = "Move " .. names(rawSaves) .. " onto ProfileStore too",
+			why = "This game already uses ProfileStore, but " .. names(rawSaves) .. (if #rawSaves == 1 then " still calls" else " still call") .. " GetDataStore directly. Data saved that way has no session locking, and two systems saving the same player can overwrite each other.",
+			how = "Keep player data in one ProfileStore profile. Leaderboards (OrderedDataStore) and global settings are fine to keep separate.",
+		})
+	end
+	if uses.ProfileService and not uses.ProfileStore then
+		table.insert(out, {
+			id = "profileservice", kind = "Library", title = "ProfileService has a newer version: ProfileStore",
+			why = "This game uses ProfileService. Its author released ProfileStore as the newer version, with a simpler API.",
+			how = "Search “ProfileStore” on the Roblox DevForum. ProfileService still works, so only switch when you have time to test saving.",
+		})
+	end
+	if uses.DataStore2 and not uses.ProfileStore then
+		table.insert(out, {
+			id = "datastore2", kind = "Library", title = "DataStore2 doesn't lock sessions",
+			why = "This game uses DataStore2. It caches and backs up data, but two servers can still write the same player's data at once.",
+			how = "For a new game, ProfileStore handles this. Moving an existing game needs a migration plan, so don't rush it.",
+		})
+	end
+	if handlers >= 3 and not uses.t then
+		table.insert(out, {
+			id = "t", kind = "Library", title = "Check remote arguments with the t library",
+			why = ("Found %d remote handlers. Every one has to check what the client sent (rule S1). The free t library makes that one line."):format(handlers),
+			how = "local check = t.tuple(t.string, t.integer)\nif not check(itemId, amount) then return end\nSearch “t runtime typechecker” on GitHub (by osyrisrblx).",
+		})
+	end
+	if scriptCount >= 25 then
+		table.insert(out, {
+			id = "rojo", kind = "Tool", title = "Bigger games are easier with Rojo and Selene",
+			why = ("This place has %d scripts. Rojo lets you edit them in VS Code and keep history in git, and Selene is a linter that finds bugs Shipshape doesn't look for, like unused or misspelled variables."):format(scriptCount),
+			how = "Both are free: rojo.space and github.com/Kampfkarren/selene.",
+		})
+	end
+	return out
+end
+
+-- Things no code scanner can check. Shown with every report so the score isn't mistaken for a guarantee.
+Rules.CANT_CHECK = {
+	{ title = "Play with more than one player", how = "Test tab › Clients and Servers starts a local server with 2 or more players. Trading, saving and remotes often break only then." },
+	{ title = "Try it on a phone screen", how = "Test tab › Device emulator. Check that buttons fit and can be tapped." },
+	{ title = "Watch the Output while you play", how = "Errors there (or in the Developer Console, F9, in a live game) are bugs Shipshape can't see." },
+	{ title = "Walk through every purchase", how = "Studio test purchases are free but only cover the prompt. Read your ProcessReceipt once more: grant the item, save it, and only then return PurchaseGranted." },
+}
+
 function Rules.scan(scripts: { Script }, options: Options?): Report
 	local disabled = (options and options.disabled) or {}
 	local findings: { Finding } = {}
@@ -691,10 +789,12 @@ function Rules.scan(scripts: { Script }, options: Options?): Report
 	local ignored = 0
 	local ctxs: { Ctx } = {}
 	local ignoreMaps = {}
+	local libs: { [string]: boolean } = {}
 	for _, s in scripts do
 		local lib = detectLibrary(s.source)
 		local map, whole = ignoreMap(s.source)
 		if lib then
+			libs[lib] = true
 			table.insert(skipped, { path = s.path, reason = "Trusted library: " .. lib })
 			continue
 		elseif whole then
@@ -751,6 +851,7 @@ function Rules.scan(scripts: { Script }, options: Options?): Report
 		counts[f.severity] += 1
 	end
 	return {
+		suggestions = Rules.suggest(ctxs, libs, #scripts),
 		score = Rules.score(findings),
 		findings = findings,
 		counts = counts,

@@ -14,7 +14,7 @@ local ScriptEditorService = game:GetService("ScriptEditorService")
 local Selection = game:GetService("Selection")
 local TweenService = game:GetService("TweenService")
 
-local ICON = "" -- set to the uploaded icon's rbxassetid once published
+local ICON = "rbxassetid://133310152038260" -- brand/icon-64.png, uploaded 2026-12-08
 local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack", "Lighting", "SoundService" }
 local REPORT_NAME = "ShipshapeReport"
 
@@ -286,10 +286,11 @@ local root = new("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, C
 
 local header = new("Frame", { Size = UDim2.new(1, 0, 0, 106), BackgroundTransparency = 1, Parent = root },
 	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 12) }) })
-local scoreLabel = label({ Size = UDim2.fromOffset(96, 58), FontFace = FONT_BLACK, TextSize = 54, Text = "–", Parent = header })
-local verdict = label({ Position = UDim2.fromOffset(100, 4), Size = UDim2.new(1, -100, 0, 22), FontFace = FONT_BOLD, TextSize = 18,
+local scoreTile = new("Frame", { Size = UDim2.fromOffset(76, 60), BackgroundColor3 = BRAND.safe, BackgroundTransparency = 1, Parent = header }, { corner(12) })
+local scoreLabel = label({ Size = UDim2.fromScale(1, 1), FontFace = FONT_BLACK, TextSize = 40, Text = "", TextXAlignment = Enum.TextXAlignment.Center, Parent = scoreTile })
+local verdict = label({ Position = UDim2.fromOffset(90, 4), Size = UDim2.new(1, -90, 0, 22), FontFace = FONT_BOLD, TextSize = 18,
 	Text = "Ready when you are", TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = header })
-local summary = label({ Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -100, 0, 36), TextSize = 13,
+local summary = label({ Position = UDim2.fromOffset(90, 28), Size = UDim2.new(1, -90, 0, 36), TextSize = 13,
 	TextYAlignment = Enum.TextYAlignment.Top, Text = "", Parent = header })
 
 local actions = hlist(header, { Position = UDim2.fromOffset(0, 66), Size = UDim2.new(1, 0, 0, 30) })
@@ -372,7 +373,7 @@ local scoreTween: Tween? = nil
 local shimmer: Tween? = nil
 
 local VERDICTS = {
-	{ min = 85, text = "Ready to launch", color = BRAND.safe },
+	{ min = 85, text = "No big risks found", color = BRAND.safe },
 	{ min = 60, text = "Fix these before launch", color = BRAND.medium },
 	{ min = 0, text = "Not safe to launch yet", color = BRAND.high },
 }
@@ -385,7 +386,7 @@ local function verdictFor(score: number)
 	return VERDICTS[#VERDICTS]
 end
 
-local render, run, rescore
+local render, run, rescore, popup
 
 scoreValue.Changed:Connect(function(v)
 	scoreLabel.Text = tostring(math.round(v))
@@ -400,6 +401,7 @@ local function animateScore(to: number)
 	scoreTween = tween(scoreValue, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Value = to })
 	local v = verdictFor(to)
 	tween(scoreLabel, SMOOTH, { TextColor3 = v.color })
+	tween(scoreTile, SMOOTH, { BackgroundColor3 = v.color, BackgroundTransparency = 0.86 })
 	gaugeFill.Position = UDim2.fromScale(0, 0)
 	tween(gaugeFill, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.fromScale(to / 100, 1), BackgroundColor3 = v.color })
 end
@@ -514,6 +516,24 @@ local function visible(f): boolean
 	return true
 end
 
+-- Plugin menus: action ids must be unique, so each opening gets fresh ids.
+local popupMenu = plugin:CreatePluginMenu("ShipshapePopup", "Shipshape")
+local popupCount = 0
+function popup(items: { { text: string, fn: () -> () } })
+	popupMenu:Clear()
+	popupCount += 1
+	local byAction = {}
+	for i, it in items do
+		local a = popupMenu:AddNewAction(("ShipshapeP%d_%d"):format(popupCount, i), it.text)
+		byAction[a] = it.fn
+	end
+	local picked = popupMenu:ShowAsync()
+	local fn = picked and byAction[picked]
+	if fn then
+		fn()
+	end
+end
+
 local function shortName(path: string): string
 	return path:match("([^%.]+)$") or path
 end
@@ -618,8 +638,21 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 
 		local row = hlist(body, { LayoutOrder = 7, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })
 		local function act(text: string, primary: boolean, fn: () -> ())
-			local a = pillButton(text, primary, row, 24)
+			local a = pillButton(text, primary, row, 26)
 			a.Activated:Connect(fn)
+			return a
+		end
+		local function ignoreHere()
+			editScript(f, "ignore " .. f.rule, function(old)
+				return Rules.insertIgnore(old, f.line, f.rule)
+			end, "Added “-- shipshape: ignore " .. f.rule .. "” in " .. shortName(f.path))
+		end
+		local function toggleHide()
+			hidden[hideKey(f)] = if isHidden then nil else true
+			plugin:SetSetting("hidden", hidden)
+			rescore()
+			render()
+			showToast(if isHidden then "Issue is back in the list." else "Hidden in " .. shortName(f.path) .. ". It no longer counts.", nil)
 		end
 		if f.fixable then
 			act("Fix it", true, function()
@@ -627,29 +660,28 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 					return Rules.quickFix(old, f.fixable)
 				end, "Fixed " .. f.rule .. " in " .. shortName(f.path))
 			end)
+		else
+			act("Open", true, function()
+				openScript(f)
+			end)
 		end
-		act("Open", false, function()
-			openScript(f)
-		end)
 		if info then
-			act(if expanded[key] then "Hide example" else "Why?", false, function()
+			act(if expanded[key] then "Hide example" else "Show safer code", false, function()
 				expanded[key] = not expanded[key] or nil
 				render()
 			end)
 		end
-		if f.line then
-			act("Ignore here", false, function()
-				editScript(f, "ignore " .. f.rule, function(old)
-					return Rules.insertIgnore(old, f.line, f.rule)
-				end, "Added an ignore comment in " .. shortName(f.path))
-			end)
-		end
-		act(if isHidden then "Unhide" else "Hide", false, function()
-			hidden[hideKey(f)] = if isHidden then nil else true
-			plugin:SetSetting("hidden", hidden)
-			rescore()
-			render()
-			showToast(if isHidden then "Issue is back in the list." else "Hidden for " .. shortName(f.path) .. ". It no longer counts.", nil)
+		local more = act("•••", false, function() end)
+		more.Activated:Connect(function()
+			local items = {}
+			if f.fixable then
+				table.insert(items, { text = "Open " .. shortName(f.path), fn = function() openScript(f) end })
+			end
+			if f.line then
+				table.insert(items, { text = "Ignore here (adds a comment)", fn = ignoreHere })
+			end
+			table.insert(items, { text = if isHidden then "Unhide" else "Hide in this script", fn = toggleHide })
+			popup(items)
 		end)
 	end
 
@@ -826,6 +858,7 @@ function render()
 	end
 	if not report then
 		scoreLabel.Text = ""
+		scoreTile.BackgroundTransparency = 1
 		verdict.Position, summary.Position = UDim2.fromOffset(0, 4), UDim2.fromOffset(0, 28)
 		verdict.Size, summary.Size = UDim2.new(1, 0, 0, 22), UDim2.new(1, 0, 0, 36)
 		verdict.Text = "Ready when you are"
@@ -860,8 +893,8 @@ function render()
 		})
 	end
 
-	verdict.Position, summary.Position = UDim2.fromOffset(100, 4), UDim2.fromOffset(100, 28)
-	verdict.Size, summary.Size = UDim2.new(1, -100, 0, 22), UDim2.new(1, -100, 0, 36)
+	verdict.Position, summary.Position = UDim2.fromOffset(90, 4), UDim2.fromOffset(90, 28)
+	verdict.Size, summary.Size = UDim2.new(1, -90, 0, 22), UDim2.new(1, -90, 0, 36)
 	local v = verdictFor(shownScore)
 	verdict.Text = v.text
 	local what = if scope == "selection" then ("%d selected script%s"):format(report.scanned, if report.scanned == 1 then "" else "s")
@@ -931,10 +964,58 @@ function render()
 			local box = new("Frame", { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = list },
 				{ new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }), new("UIPadding", { PaddingTop = UDim.new(0, 14) }) })
 			autoLabel(1, "✓  No issues found", FONT_BOLD, 17, BRAND.safe, box).TextXAlignment = Enum.TextXAlignment.Center
-			autoLabel(2, "Nice. Still playtest with friends before launch: Shipshape can't see everything.", FONT, 13, P.dim, box).TextXAlignment = Enum.TextXAlignment.Center
+			autoLabel(2, "That means none of Shipshape's 15 checks matched. It doesn't mean the game has no bugs: see the list below.", FONT, 13, P.dim, box).TextXAlignment = Enum.TextXAlignment.Center
 		else
 			autoLabel(1, "Nothing matches this filter.", FONT, 13, P.dim, list)
 		end
+	end
+
+	-- Suggestions and the honest "can't check" list: only on the unfiltered view.
+	if filter == "all" and search.Text == "" then
+		local function section(title: string, note: string)
+			order += 1
+			local box = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = list },
+				{ new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }), new("UIPadding", { PaddingTop = UDim.new(0, 14) }) })
+			autoLabel(1, title, FONT_BOLD, 16, P.text, box)
+			autoLabel(2, note, FONT, 12, P.dim, box)
+		end
+		if #report.suggestions > 0 then
+			section("Suggestions", "Based on what's in your scripts. They don't change the score.")
+			for _, sg in report.suggestions do
+				order += 1
+				local c = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.card, Parent = list }, {
+					corner(8), new("UIStroke", { Color = P.accent, Transparency = 0.6, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+					new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+					new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+				})
+				autoLabel(1, sg.kind, FONT_BOLD, 12, P.accent, c)
+				autoLabel(2, sg.title, FONT_BOLD, 15, P.text, c)
+				autoLabel(3, sg.why, FONT, 13, P.dim, c)
+				if sg.how:find("\n") then
+					codeBlock(4, "Example", sg.how, P.accent, c)
+				else
+					autoLabel(4, sg.how, FONT, 13, P.text, c)
+				end
+			end
+		end
+		section("Shipshape can't check these", "It reads your code; it doesn't play your game. Do these yourself before launch.")
+		order += 1
+		local c = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = P.card, Parent = list }, {
+			corner(8), new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+			new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+		})
+		for i, item in Rules.CANT_CHECK do
+			local row = new("Frame", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = c })
+			new("Frame", { Position = UDim2.fromOffset(1, 4), Size = UDim2.fromOffset(10, 10), BackgroundTransparency = 1, Parent = row },
+				{ new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), new("UIStroke", { Color = P.dim, Thickness = 1.5 }) })
+			local text = new("Frame", { Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Parent = row },
+				{ new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder }) })
+			autoLabel(1, item.title, FONT_BOLD, 13, P.text, text)
+			autoLabel(2, item.how, FONT, 12, P.dim, text)
+		end
+		order += 1
+		autoLabel(order, "How the score works: start at 100, minus 15 per high and 6 per medium issue, and up to 10 for low ones. Hidden issues and checks you turned off don't count.",
+			FONT, 12, P.dim, list)
 	end
 
 	local bits = {}
@@ -1092,49 +1173,35 @@ local function exportReport()
 end
 
 -- "More" menu (rebuilt each time so the ticks are current) ------------------------------------------
-local menu = plugin:CreatePluginMenu("ShipshapeMore", "Shipshape")
 local function tick(on: boolean, text: string): string
 	return (if on then "✓  " else "     ") .. text
 end
 local function showMenu()
-	menu:Clear()
-	local items = {
-		{ id = "selection", text = "Check selected scripts only" },
-		{ id = "group", text = tick(groupByScript, "Group by script") },
-		{ id = "compact", text = tick(compact, "Compact view") },
-		{ id = "auto", text = tick(autoCheck, "Check again while I type") },
-		{ id = "export", text = "Export report" },
-		{ id = "unhide", text = "Unhide everything" },
-	}
-	local byAction = {}
-	for _, it in items do
-		local a = menu:AddNewAction("Shipshape_" .. it.id, it.text)
-		byAction[a] = it.id
-	end
-	local picked = menu:ShowAsync()
-	local id = picked and byAction[picked]
-	if id == "selection" then
-		run("selection")
-	elseif id == "group" then
-		groupByScript = not groupByScript
-		plugin:SetSetting("groupByScript", groupByScript)
-		render()
-	elseif id == "compact" then
-		compact = not compact
-		plugin:SetSetting("compact", compact)
-		render()
-	elseif id == "auto" then
-		autoCheck = not autoCheck
-		plugin:SetSetting("autoCheckWhileTyping", autoCheck)
-		showToast(if autoCheck then "Shipshape will check again when you stop typing." else "Shipshape will only check when you press Check.", nil)
-	elseif id == "export" then
-		exportReport()
-	elseif id == "unhide" then
-		table.clear(hidden)
-		plugin:SetSetting("hidden", hidden)
-		rescore()
-		render()
-	end
+	popup({
+		{ text = "Check selected scripts only", fn = function() run("selection") end },
+		{ text = tick(groupByScript, "Group by script"), fn = function()
+			groupByScript = not groupByScript
+			plugin:SetSetting("groupByScript", groupByScript)
+			render()
+		end },
+		{ text = tick(compact, "Compact view"), fn = function()
+			compact = not compact
+			plugin:SetSetting("compact", compact)
+			render()
+		end },
+		{ text = tick(autoCheck, "Check again while I type"), fn = function()
+			autoCheck = not autoCheck
+			plugin:SetSetting("autoCheckWhileTyping", autoCheck)
+			showToast(if autoCheck then "Shipshape will check again when you stop typing." else "Shipshape will only check when you press Check.", nil)
+		end },
+		{ text = "Export report", fn = function() exportReport() end },
+		{ text = "Unhide everything", fn = function()
+			table.clear(hidden)
+			plugin:SetSetting("hidden", hidden)
+			rescore()
+			render()
+		end },
+	})
 end
 
 -- Wiring -------------------------------------------------------------------------------------------------

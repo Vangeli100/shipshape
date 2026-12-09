@@ -4,414 +4,489 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shipshape: check your Roblox game before you launch</title>
-<meta name="description" content="A Roblox Studio plugin that finds exploitable remotes, broken developer-product purchases and unsafe DataStore saves before your players do.">
+<meta name="description" content="A free Roblox Studio plugin that finds exploitable remotes, broken developer-product purchases and unsafe DataStore saves before your players do.">
 <meta property="og:title" content="Shipshape: check your Roblox game before you launch">
-<meta property="og:description" content="Finds exploitable remotes, broken purchases and unsafe saves in one click. Runs inside Roblox Studio.">
+<meta property="og:description" content="Finds exploitable remotes, broken purchases and unsafe saves. Runs inside Roblox Studio, only when you press Check.">
 <meta property="og:image" content="assets/og.png">
 <meta name="theme-color" content="#0F2A3D">
 <link rel="icon" href="assets/favicon-32.png" sizes="32x32">
 <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Big+Shoulders+Stencil+Display:wght@700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root {
-	--water: #0F2A3D;
-	--water-2: #16384F;
-	--antifoul: #B8342A;
-	--hull: #F3F6F7;
-	--paper: #FFFFFF;
+	--hull: #0F2A3D;
+	--hull-2: #153750;
+	--red: #B8342A;
+	--paper: #F3F6F7;
+	--white: #FFFFFF;
 	--ink: #13232F;
-	--dim: #51626D;
+	--dim: #586973;
 	--line: #D5DEE2;
 	--high: #E84D27;
-	--medium: #F2B705;
+	--medium: #E6A600;
 	--low: #7C8E97;
 	--safe: #1A9676;
-	--stencil: "Big Shoulders Stencil Display", "Arial Narrow", sans-serif;
+	--studio: #232428;
+	--studio-card: #2E3035;
+	--studio-text: #E3E5E8;
+	--studio-dim: #9A9EA6;
+	--studio-btn: #3B3E45;
+	--studio-blue: #3B6CF6;
+	--display: "Bricolage Grotesque", system-ui, sans-serif;
 	--body: "Atkinson Hyperlegible", system-ui, sans-serif;
 	--mono: "JetBrains Mono", ui-monospace, monospace;
-	--wl: 72%; /* hero waterline */
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
-body { margin: 0; font-family: var(--body); color: var(--ink); background: var(--hull); font-size: 18px; line-height: 1.55; }
+body { margin: 0; font-family: var(--body); color: var(--ink); background: var(--paper); font-size: 18px; line-height: 1.6; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--medium); outline-offset: 3px; border-radius: 4px; }
-.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
-h1, h2 { font-family: var(--stencil); font-weight: 900; line-height: .95; margin: 0; letter-spacing: .01em; }
-h2 { font-size: clamp(40px, 6vw, 68px); }
-h3 { font-size: 20px; margin: 0 0 6px; }
-p { margin: 0 0 1em; max-width: 64ch; }
-code { font-family: var(--mono); font-size: .86em; background: #E4EBEE; padding: .1em .35em; border-radius: 4px; }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 28px; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.08; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: clamp(32px, 4vw, 46px); font-weight: 800; }
+h3 { font-size: 20px; font-weight: 600; }
+p { margin: 0; }
+code { font-family: var(--mono); font-size: 0.86em; background: #E4EAED; padding: 1px 5px; border-radius: 4px; }
 
 /* Nav */
-.nav { position: absolute; inset: 0 0 auto; z-index: 3; }
-.nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 76px; color: var(--hull); }
-.brand { display: flex; align-items: center; gap: 10px; font-family: var(--stencil); font-weight: 900; font-size: 30px; text-decoration: none; }
-.brand img { width: 34px; height: 34px; }
-.nav nav { display: flex; gap: 26px; font-size: 16px; }
-.nav nav a { text-decoration: none; opacity: .85; }
-.nav nav a:hover { opacity: 1; text-decoration: underline; text-underline-offset: 4px; }
+nav { position: absolute; inset: 0 0 auto 0; z-index: 2; }
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--white); font-family: var(--display); font-weight: 800; font-size: 21px; }
+.brand img { width: 30px; height: 30px; }
+nav ul { display: flex; gap: 26px; list-style: none; margin: 0; padding: 0; font-size: 15px; }
+nav ul a { color: #C7D5DC; text-decoration: none; }
+nav ul a:hover { color: var(--white); }
 
-/* Hero: a hull, painted dark above the waterline and antifouling red below it */
-.hero { padding: 0; position: relative; color: var(--hull); background: linear-gradient(to bottom, var(--water) 0 var(--wl), var(--antifoul) var(--wl) 100%); overflow: hidden; }
-.hero .wrap { position: relative; min-height: min(820px, 100svh); display: grid; grid-template-columns: 1.15fr .85fr; align-items: start; gap: 24px; padding: 130px 0 150px; }
-.hero h1 { font-size: clamp(64px, 10.5vw, 148px); }
-.hero h1 span { display: block; }
-.hero .lede { font-size: 21px; max-width: 34ch; margin: 22px 0 30px; color: #D6E1E6; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.btn { display: inline-flex; align-items: center; gap: 8px; font: 700 17px/1 var(--body); padding: 15px 22px; border-radius: 10px; text-decoration: none; border: 2px solid transparent; cursor: pointer; }
-.btn-primary { background: var(--hull); color: var(--water); }
-.btn-primary:hover { background: #fff; }
-.btn-ghost { border-color: rgba(243,246,247,.55); color: var(--hull); background: transparent; }
-.btn-ghost:hover { border-color: var(--hull); }
-.note { font-size: 14px; color: #F7D7D2; margin-top: 18px; }
+/* Hero */
+.hero { background: var(--hull); color: var(--white); padding: 128px 0 0; position: relative; overflow: hidden; }
+.hero::after { content: ""; display: block; height: 18px; background: var(--red); }
+.hero-grid { display: grid; grid-template-columns: 1fr 400px; gap: 64px; align-items: end; }
+.hero-copy { padding-bottom: 88px; }
+.hero h1 { font-size: clamp(44px, 6vw, 76px); font-weight: 800; max-width: 11ch; }
+.hero .lede { font-size: 20px; color: #C7D5DC; max-width: 34ch; margin-top: 22px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; font-family: var(--body); font-weight: 700; font-size: 16px; text-decoration: none; border-radius: 10px; padding: 13px 20px; border: 2px solid transparent; cursor: pointer; }
+.btn-main { background: var(--white); color: var(--hull); }
+.btn-main:hover { background: #DCE6EA; }
+.btn-ghost { border-color: #3D5B70; color: var(--white); background: transparent; }
+.btn-ghost:hover { border-color: #7F9BAE; }
+.fine { font-size: 14px; color: #AFC2CC; margin-top: 16px; }
 
-/* The load line mark, painted big on the hull. Its bar sits exactly on the waterline. */
-.loadline { position: relative; justify-self: center; width: min(420px, 80vw); aspect-ratio: 1; }
-.loadline svg { width: 100%; height: 100%; overflow: visible; }
-.hero-mark { position: absolute; right: max(20px, calc((100vw - 1120px) / 2)); top: calc(var(--wl) - 210px); width: 420px; height: 420px; pointer-events: none; }
+/* Plugin window replica */
+.studio { background: var(--studio); color: var(--studio-text); border-radius: 12px 12px 0 0; box-shadow: 0 30px 80px rgba(0,0,0,.45); font-family: "Builder Sans", var(--body); font-size: 13px; line-height: 1.4; height: 560px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+.studio-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: #1B1C1F; color: var(--studio-dim); font-size: 12px; }
+.studio-bar b { color: var(--studio-text); font-weight: 700; }
+.s-head { display: flex; gap: 12px; padding: 14px 14px 0; }
+.s-tile { width: 68px; height: 56px; border-radius: 12px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 34px; transition: background .4s, color .4s; }
+.s-verdict { font-weight: 700; font-size: 16px; }
+.s-sum { color: var(--studio-dim); font-size: 12px; margin-top: 2px; min-height: 17px; }
+.s-actions { display: flex; gap: 6px; padding: 12px 14px 0; }
+.s-btn { background: var(--studio-btn); color: var(--studio-text); border: 0; border-radius: 6px; font: 700 12px var(--body); padding: 6px 10px; cursor: pointer; }
+.s-btn.primary { background: var(--studio-blue); color: #fff; }
+.s-btn:hover { filter: brightness(1.15); }
+.s-gauge { margin: 10px 14px 0; height: 4px; border-radius: 2px; background: #34363C; overflow: hidden; position: relative; }
+.s-gauge i { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 2px; transition: width .7s cubic-bezier(.2,.8,.2,1), background .4s; }
+.s-gauge.loading i { width: 30%; background: var(--studio-blue); animation: sweep .8s ease-in-out infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.s-list { flex: 1; overflow-y: auto; padding: 12px 14px 16px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: #4A4D55 transparent; }
+.s-start { text-align: center; padding: 40px 10px 0; color: var(--studio-dim); }
+.s-start img { width: 64px; height: 64px; }
+.s-start strong { display: block; color: var(--studio-text); font-size: 16px; margin: 12px 0 6px; }
+.s-card { background: var(--studio-card); border-radius: 8px; padding: 9px 10px 10px 14px; position: relative; opacity: 0; transform: scale(.97); transition: opacity .35s, transform .35s; }
+.s-card.in { opacity: 1; transform: none; }
+.s-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; border-radius: 8px 0 0 8px; background: var(--c); }
+.s-tag { font-weight: 700; font-size: 11px; color: var(--c); display: flex; gap: 6px; align-items: center; }
+.s-badge { background: var(--studio-blue); color: #fff; border-radius: 4px; padding: 0 5px; font-size: 10px; }
+.s-title { font-weight: 700; font-size: 13.5px; margin-top: 2px; }
+.s-where { font-family: var(--mono); font-size: 11px; color: var(--studio-dim); margin-top: 1px; }
+.s-row { display: flex; gap: 5px; margin-top: 7px; }
+.s-row .s-btn { font-size: 11px; padding: 4px 8px; }
+.s-card.gone { opacity: 0; transform: translateX(16px); }
+.s-sect { font-weight: 700; font-size: 14px; margin-top: 10px; }
+.s-sect small { display: block; font-weight: 400; color: var(--studio-dim); font-size: 11px; }
+.s-sugg { border: 1px solid #3B6CF699; border-radius: 8px; padding: 9px 11px; opacity: 0; transition: opacity .4s; }
+.s-sugg.in { opacity: 1; }
+.s-sugg .k { color: #7FA0FF; font-weight: 700; font-size: 11px; }
+.s-sugg p { color: var(--studio-dim); font-size: 12px; margin-top: 3px; }
+.s-notice { position: absolute; left: 14px; right: 14px; top: 176px; background: var(--studio-card); border: 1px solid #E6A60099; border-radius: 8px; padding: 9px 12px; display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: 12px; transform: translateY(-140%); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; z-index: 2; }
+.s-notice.show { transform: none; opacity: 1; }
+.s-notice .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); animation: pulse 1.4s ease-in-out infinite; }
+.s-notice .go { margin-left: auto; color: var(--medium); }
+@keyframes pulse { 50% { opacity: .3; } }
+.s-toast { position: absolute; left: 14px; right: 14px; bottom: 14px; background: var(--safe); color: #fff; border-radius: 8px; padding: 9px 12px; font-weight: 700; font-size: 12px; transform: translateY(160%); transition: transform .35s cubic-bezier(.2,.8,.2,1); z-index: 3; }
+.s-toast.show { transform: none; }
+.demo-note { font-size: 13px; color: #AFC2CC; padding: 12px 2px 0; }
+.demo-note button { background: none; border: 0; color: var(--white); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
 
 /* Sections */
-section { padding: 110px 0; }
-.intro { max-width: 60ch; margin-bottom: 44px; }
-.intro p { color: var(--dim); font-size: 19px; margin-top: 16px; }
+section { padding: 104px 0; }
+.intro { max-width: 640px; margin-bottom: 48px; }
+.intro p { color: var(--dim); font-size: 19px; margin-top: 14px; }
 
-/* Demo */
-.demo { background: var(--paper); border-top: 1px solid var(--line); }
-.console { display: grid; grid-template-columns: 220px 1fr; gap: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: var(--paper); box-shadow: 0 30px 60px -40px rgba(15,42,61,.45); }
-.gauge { background: var(--water); color: var(--hull); position: relative; padding: 26px 22px; display: flex; flex-direction: column; min-height: 560px; }
-.gauge .score { font-family: var(--stencil); font-weight: 900; font-size: 96px; line-height: .9; transition: color .4s; }
-.gauge .verdict { font-weight: 700; font-size: 17px; margin-top: 6px; min-height: 2.6em; }
-.tank { position: relative; flex: 1; margin-top: 22px; border-left: 2px solid rgba(243,246,247,.5); }
-.tank .marks { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding-left: 10px; font-family: var(--stencil); font-weight: 700; font-size: 18px; color: rgba(243,246,247,.55); }
-.tank .level { position: absolute; left: -2px; right: 0; bottom: 0; height: 0%; background: linear-gradient(to top, rgba(26,150,118,.45), rgba(26,150,118,.15)); border-top: 3px solid var(--safe); transition: height 1s cubic-bezier(.3,.7,.2,1), border-color .4s, background .4s; }
-.tank .level.bad { border-color: var(--high); background: linear-gradient(to top, rgba(232,77,39,.45), rgba(232,77,39,.12)); }
-.tank .level.mid { border-color: var(--medium); background: linear-gradient(to top, rgba(242,183,5,.4), rgba(242,183,5,.1)); }
-.panel { padding: 22px 26px 26px; display: flex; flex-direction: column; }
-.panel-top { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-.panel-top p { margin: 0; color: var(--dim); font-size: 16px; }
-.panel .btn { background: var(--water); color: var(--hull); font-size: 16px; padding: 12px 18px; }
-.panel .btn:hover { background: var(--water-2); }
-.panel .btn[disabled] { opacity: .5; cursor: default; }
-.findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.finding { display: grid; grid-template-columns: 6px 1fr; gap: 14px; padding: 14px 16px 14px 0; border-radius: 10px; background: #F5F8F9; opacity: 0; transform: translateY(6px); transition: opacity .35s, transform .35s; }
-.finding.show { opacity: 1; transform: none; }
-.finding::before { content: ""; border-radius: 0 3px 3px 0; background: var(--sev); }
-.finding .sev { font-size: 13px; font-weight: 700; color: var(--sevtext); }
-.finding .t { font-weight: 700; font-size: 17px; line-height: 1.3; }
-.finding .where { font-family: var(--mono); font-size: 13px; color: var(--dim); }
-.finding .fix { font-size: 15px; color: var(--dim); margin-top: 4px; }
-.finding.fixed { background: #EAF6F2; }
-.finding.fixed .t { text-decoration: line-through; text-decoration-color: rgba(19,35,47,.4); }
-.empty { color: var(--dim); font-size: 16px; border: 2px dashed var(--line); border-radius: 12px; padding: 28px; text-align: center; }
-.honest { font-size: 14px; color: var(--dim); margin-top: 16px; }
+.checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+.group { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; }
+.group h3 { margin-bottom: 12px; }
+.rule { display: grid; grid-template-columns: 38px 12px 1fr; gap: 10px; align-items: baseline; padding: 9px 0; border-top: 1px solid #E8EEF0; font-size: 16px; }
+.rule b { font-family: var(--mono); font-size: 13px; color: var(--dim); font-weight: 600; }
+.rule i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); align-self: center; }
+.legend { display: flex; gap: 20px; font-size: 14px; color: var(--dim); margin-top: 18px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); margin-right: 7px; }
 
-/* Rules table */
-.rules { background: var(--hull); }
-.rule-groups { display: grid; grid-template-columns: repeat(2, 1fr); gap: 46px 56px; }
-.rule-group h3 { font-family: var(--stencil); font-size: 34px; font-weight: 900; margin-bottom: 10px; letter-spacing: .01em; }
-.rule-group table { width: 100%; border-collapse: collapse; font-size: 16px; }
-.rule-group td { padding: 10px 0; border-top: 1px solid var(--line); vertical-align: top; }
-.rule-group td:first-child { width: 52px; font-family: var(--mono); font-weight: 600; font-size: 14px; padding-top: 12px; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
-.d-high { background: var(--high); } .d-medium { background: var(--medium); } .d-low { background: var(--low); }
+.honest { background: var(--hull); color: var(--white); }
+.honest .intro p { color: #B9CAD2; }
+.honest-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 28px; }
+.panel { background: var(--hull-2); border-radius: 14px; padding: 26px 28px; }
+.panel h3 { margin-bottom: 14px; }
+.cant { list-style: none; margin: 0; padding: 0; }
+.cant li { padding: 12px 0 12px 32px; border-top: 1px solid #24506D; position: relative; color: #C7D5DC; font-size: 16px; }
+.cant li::before { content: ""; position: absolute; left: 2px; top: 17px; width: 13px; height: 13px; border: 2px solid #7F9BAE; border-radius: 50%; }
+.cant b { color: var(--white); display: block; }
+.formula { font-family: var(--mono); font-size: 15px; background: #0A1F2E; border-radius: 10px; padding: 16px 18px; color: #DDE7EC; margin: 4px 0 14px; line-height: 1.8; }
+.formula em { font-style: normal; color: var(--high); }
+.formula u { text-decoration: none; color: var(--medium); }
+.panel p { color: #C7D5DC; font-size: 16px; }
+.panel p + p { margin-top: 12px; }
 
-/* Leaves alone */
-.calm { background: var(--water); color: var(--hull); }
-.calm .intro p { color: #B9CAD2; }
-.calm-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 34px 56px; }
-.calm-list p { color: #C9D6DC; font-size: 17px; }
-.calm-list h3 { font-size: 21px; }
-.calm code { background: rgba(243,246,247,.12); color: var(--hull); }
-pre { font-family: var(--mono); font-size: 14px; background: #0A1F2E; color: #DCE6EA; padding: 16px 18px; border-radius: 10px; overflow-x: auto; margin: 10px 0 0; line-height: 1.6; }
-pre .c { color: #7FA0AE; }
+.quiet { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 40px; }
+.quiet p { color: var(--dim); font-size: 16px; margin-top: 8px; }
+pre { font-family: var(--mono); font-size: 14px; background: var(--hull); color: #DDE7EC; padding: 14px 16px; border-radius: 10px; overflow-x: auto; margin: 12px 0 0; }
+pre .c { color: #8FA6B3; }
 
-/* Install */
-.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; display: grid; gap: 0; max-width: 760px; }
-.steps li { counter-increment: s; display: grid; grid-template-columns: 70px 1fr; padding: 22px 0; border-top: 1px solid var(--line); }
-.steps li::before { content: counter(s); font-family: var(--stencil); font-weight: 900; font-size: 46px; line-height: .9; color: var(--antifoul); }
-.steps p { margin: 4px 0 0; color: var(--dim); }
+.install { background: var(--white); border-top: 1px solid var(--line); }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; counter-reset: s; }
+.steps li { counter-increment: s; border-top: 3px solid var(--hull); padding-top: 16px; font-size: 17px; }
+.steps li::before { content: counter(s); font-family: var(--display); font-weight: 800; font-size: 30px; color: var(--red); display: block; line-height: 1; margin-bottom: 8px; }
+.steps p { color: var(--dim); font-size: 15px; margin-top: 6px; }
+.install .cta { margin-top: 44px; }
+.install .btn-main { background: var(--hull); color: var(--white); }
+.install .btn-main:hover { background: var(--hull-2); }
+.install .btn-ghost { border-color: var(--line); color: var(--ink); }
 
-footer { background: var(--antifoul); color: #F9E3DF; padding: 46px 0; font-size: 15px; }
-footer .wrap { display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; align-items: center; }
-footer .brand { color: var(--hull); font-size: 26px; }
+footer { padding: 34px 0 44px; font-size: 14px; color: var(--dim); }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 
-@media (max-width: 880px) {
-	.hero .wrap { grid-template-columns: 1fr; padding-top: 100px; }
-	.hero { --wl: 86%; }
-	.hero-mark { display: none; }
-	.nav nav { display: none; }
-	.console { grid-template-columns: 1fr; }
-	.gauge { min-height: 0; flex-direction: row; align-items: center; gap: 18px; flex-wrap: wrap; }
-	.tank { display: none; }
-	.rule-groups, .calm-list { grid-template-columns: 1fr; }
-	section { padding: 80px 0; }
+@media (max-width: 960px) {
+	.hero-grid { grid-template-columns: 1fr; gap: 40px; }
+	.hero-copy { padding-bottom: 0; }
+	.studio { height: 520px; }
+	.checks, .honest-grid { grid-template-columns: 1fr; }
+	.quiet, .steps { grid-template-columns: 1fr; }
+	nav ul { display: none; }
+	section { padding: 72px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+	html { scroll-behavior: auto; }
+	*, *::before, *::after { animation: none !important; transition: none !important; }
 }
 </style>
 </head>
 <body>
-
-<header class="nav">
+<nav>
 	<div class="wrap">
 		<a class="brand" href="#top"><img src="assets/mark.svg" alt="">Shipshape</a>
-		<nav aria-label="Main">
-			<a href="#demo">Try it</a>
-			<a href="#checks">What it checks</a>
-			<a href="#install">Install</a>
-		</nav>
+		<ul>
+			<li><a href="#checks">What it checks</a></li>
+			<li><a href="#honest">What it can't</a></li>
+			<li><a href="#install">Install</a></li>
+			<li><a href="https://github.com/AxorinDev/shipshape">GitHub</a></li>
+		</ul>
+	</div>
+</nav>
+
+<header class="hero" id="top">
+	<div class="wrap hero-grid">
+		<div class="hero-copy">
+			<h1>Check your Roblox game before players do.</h1>
+			<p class="lede">A free Studio plugin that finds exploitable remotes, broken purchases and unsafe saves, and tells you how to fix them.</p>
+			<div class="cta">
+				<a class="btn btn-main" href="download/Shipshape.rbxmx" download>Download the free beta</a>
+				<a class="btn btn-ghost" href="#install">How to install</a>
+			</div>
+			<p class="fine">Runs inside Roblox Studio, only when you press Check. Reads your scripts and never uploads them.</p>
+		</div>
+		<div>
+			<div class="studio" id="studio" aria-label="Animated preview of the Shipshape plugin window">
+				<div class="studio-bar"><b>Shipshape</b><span>▢ ✕</span></div>
+				<div class="s-head">
+					<div class="s-tile" id="tile"></div>
+					<div>
+						<div class="s-verdict" id="verdict">Ready when you are</div>
+						<div class="s-sum" id="sum">Press Check game to start.</div>
+					</div>
+				</div>
+				<div class="s-actions">
+					<button class="s-btn primary" id="check">Check game</button>
+					<button class="s-btn" tabindex="-1">Rules</button>
+					<button class="s-btn" tabindex="-1">More</button>
+				</div>
+				<div class="s-gauge" id="gauge"><i></i></div>
+				<div class="s-notice" id="notice"><span class="dot"></span>New update: PlayerData was edited<span class="go">Check again</span></div>
+				<div class="s-list" id="list">
+					<div class="s-start">
+						<img src="assets/mark.svg" alt="">
+						<strong>Check your game before players do</strong>
+						Press Check game to see what Shipshape finds in a sample game.
+					</div>
+				</div>
+				<div class="s-toast" id="toast"></div>
+			</div>
+			<p class="demo-note">Real results from the sample game in the repo's <code style="background:#16384F;color:#DDE7EC">tests/fixtures</code>. A test fails if this preview stops matching the plugin. <button id="replay" hidden>Replay</button></p>
+		</div>
 	</div>
 </header>
 
-<main id="top">
-	<section class="hero" aria-labelledby="hero-title">
-		<svg class="hero-mark" viewBox="0 0 100 100" aria-hidden="true">
-			<circle cx="50" cy="50" r="30" fill="none" stroke="#F3F6F7" stroke-width="5"/>
-			<rect x="6" y="47.5" width="88" height="5" fill="#F3F6F7"/>
-		</svg>
-		<div class="wrap">
+<section id="checks">
+	<div class="wrap">
+		<div class="intro">
+			<h2>What it checks</h2>
+			<p>Fifteen checks for the mistakes that hurt new games most: the ones that let exploiters in, lose purchases or lose data.</p>
+		</div>
+		<div class="checks">
+			<div class="group">
+				<h3>Exploits</h3>
+				<div class="rule" style="--c:var(--medium)"><b>S1</b><i></i>Remote handlers that trust client arguments</div>
+				<div class="rule" style="--c:var(--high)"><b>S2</b><i></i>Clients choosing their own coin or item amounts</div>
+				<div class="rule" style="--c:var(--high)"><b>S3</b><i></i>Servers waiting on <code>InvokeClient</code></div>
+				<div class="rule" style="--c:var(--high)"><b>S4</b><i></i>Backdoor patterns: <code>require(id)</code>, <code>loadstring</code>, <code>getfenv</code></div>
+				<div class="rule" style="--c:var(--medium)"><b>S5</b><i></i>LocalScripts editing leaderstats</div>
+			</div>
+			<div class="group">
+				<h3>Purchases</h3>
+				<div class="rule" style="--c:var(--high)"><b>M1</b><i></i>Products granted outside <code>ProcessReceipt</code></div>
+				<div class="rule" style="--c:var(--medium)"><b>M2</b><i></i>Receipts granted twice (no <code>PurchaseId</code> tracking)</div>
+				<div class="rule" style="--c:var(--high)"><b>M3</b><i></i><code>ProcessReceipt</code> set in more than one script</div>
+				<div class="rule" style="--c:var(--high)"><b>M4</b><i></i><code>LocalPlayer</code> used inside a server receipt</div>
+			</div>
+			<div class="group">
+				<h3>Saving</h3>
+				<div class="rule" style="--c:var(--medium)"><b>D1</b><i></i><code>SetAsync</code> overwriting newer data</div>
+				<div class="rule" style="--c:var(--high)"><b>D2</b><i></i>DataStore calls without <code>pcall</code></div>
+				<div class="rule" style="--c:var(--medium)"><b>D3</b><i></i>Saving on leave but not on server shutdown</div>
+			</div>
+			<div class="group">
+				<h3>Performance</h3>
+				<div class="rule" style="--c:var(--low)"><b>P1</b><i></i>Old <code>wait()</code>, <code>spawn()</code>, <code>delay()</code>. Fixed in one click</div>
+				<div class="rule" style="--c:var(--high)"><b>P2</b><i></i><code>while true do</code> loops that never wait</div>
+				<div class="rule" style="--c:var(--low)"><b>P3</b><i></i><code>Instance.new(class, parent)</code> setting the parent too early</div>
+			</div>
+		</div>
+		<div class="legend"><span style="--c:var(--high)">High</span><span style="--c:var(--medium)">Medium</span><span style="--c:var(--low)">Low</span></div>
+	</div>
+</section>
+
+<section class="honest" id="honest">
+	<div class="wrap">
+		<div class="intro">
+			<h2>Honest about what it can't see</h2>
+			<p>Shipshape reads your code. It doesn't play your game, so a high score means none of its checks matched, not that your game has no bugs. It says so in the plugin too.</p>
+		</div>
+		<div class="honest-grid">
+			<div class="panel">
+				<h3>Still do these yourself</h3>
+				<ul class="cant">
+					<li><b>Play with more than one player</b>Test › Clients and Servers. Trading, saving and remotes often break only then.</li>
+					<li><b>Try it on a phone screen</b>Test › Device emulator. Check that buttons fit and can be tapped.</li>
+					<li><b>Watch the Output while you play</b>Errors there, or in the Developer Console (F9), are bugs Shipshape can't see.</li>
+					<li><b>Walk through every purchase</b>Read your ProcessReceipt once more: grant, save, then return PurchaseGranted.</li>
+				</ul>
+			</div>
+			<div class="panel">
+				<h3>How the score works</h3>
+				<div class="formula">100<br><em>− 15</em> per high issue<br><u>− 6</u> per medium issue<br>− up to 10 for low issues</div>
+				<p>Issues you hide, and checks you turn off, don't count. Nothing is hidden from the number.</p>
+				<p><b>Suggestions never change the score.</b> When your code gives a reason, Shipshape points you to free tools like ProfileStore for player data or the t library for checking remote arguments, and says exactly what it saw.</p>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section>
+	<div class="wrap">
+		<div class="intro">
+			<h2>Quiet on good code</h2>
+			<p>A checker that cries wolf gets uninstalled.</p>
+		</div>
+		<div class="quiet">
 			<div>
-				<h1 id="hero-title"><span>Launch</span><span>without</span><span>leaks.</span></h1>
-				<p class="lede">Shipshape checks your Roblox game in one click. It finds exploitable remotes, broken purchases and unsafe saves before your players do.</p>
-				<div class="cta">
-					<a class="btn btn-primary" href="download/Shipshape.rbxmx" download>Download the free beta</a>
-					<a class="btn btn-ghost" href="#demo">See it run</a>
-				</div>
-				<p class="note">Runs inside Roblox Studio. Reads your scripts and never uploads them.</p>
+				<h3>Trusts the libraries you trust</h3>
+				<p>ProfileStore, ProfileService, DataStore2, Promise and t are recognised and skipped.</p>
 			</div>
-		</div>
-	</section>
-
-	<section class="demo" id="demo" aria-labelledby="demo-title">
-		<div class="wrap">
-			<div class="intro">
-				<h2 id="demo-title">Watch it check a game</h2>
-				<p>This is a small sample game with common mistakes planted in it. Run Shipshape to see what it reports, then fix the issues and check again.</p>
+			<div>
+				<h3>Understands your wrappers</h3>
+				<p>A DataStore call inside <code>pcall</code>, or in a helper you call through a retry function, counts as safe.</p>
 			</div>
-			<div class="console">
-				<div class="gauge">
-					<div class="score" id="score" aria-live="polite">–</div>
-					<div class="verdict" id="verdict">Not checked yet</div>
-					<div class="tank" aria-hidden="true">
-						<div class="marks"><span>100</span><span>80</span><span>60</span><span>40</span><span>20</span><span>0</span></div>
-						<div class="level" id="level"></div>
-					</div>
-				</div>
-				<div class="panel">
-					<div class="panel-top">
-						<p id="status">6 scripts in the sample game</p>
-						<button class="btn" id="run" type="button">Check game</button>
-					</div>
-					<ul class="findings" id="findings">
-						<li class="empty">Press “Check game” to run Shipshape on the sample.</li>
-					</ul>
-					<p class="honest">These are Shipshape v0.4’s real results. The sample game and its fixed copy are in the repo’s <code>tests/fixtures</code> folder, and a test checks that this demo matches.</p>
-				</div>
+			<div>
+				<h3>Ignores strings and comments</h3>
+				<p>Text like <code>"call :SetAsync()"</code> in an error message never triggers a warning.</p>
 			</div>
-		</div>
-	</section>
-
-	<section class="rules" id="checks" aria-labelledby="checks-title">
-		<div class="wrap">
-			<div class="intro">
-				<h2 id="checks-title">What it checks</h2>
-				<p>Every check looks for a mistake that costs real games players or Robux. Each issue tells you why it matters and how to fix it.</p>
+			<div>
+				<h3>Checks only when you ask</h3>
+				<p>Edit a script and a "New update" notice tells you which one. You choose when to check again.</p>
 			</div>
-			<div class="rule-groups">
-				<div class="rule-group">
-					<h3>Exploits</h3>
-					<table>
-						<tr><td>S1</td><td><span class="dot d-medium"></span>Remote handlers that use client values without type checks</td></tr>
-						<tr><td>S2</td><td><span class="dot d-high"></span>Remotes that let the client choose how much it gets</td></tr>
-						<tr><td>S3</td><td><span class="dot d-medium"></span>The server waiting on <code>InvokeClient</code></td></tr>
-						<tr><td>S4</td><td><span class="dot d-high"></span>Backdoor patterns: <code>loadstring</code>, <code>require(id)</code>, <code>getfenv</code></td></tr>
-						<tr><td>S5</td><td><span class="dot d-medium"></span>LocalScripts that change leaderstats</td></tr>
-					</table>
-				</div>
-				<div class="rule-group">
-					<h3>Purchases</h3>
-					<table>
-						<tr><td>M1</td><td><span class="dot d-high"></span>Items granted from <code>PromptProductPurchaseFinished</code>, or no <code>ProcessReceipt</code> at all</td></tr>
-						<tr><td>M2</td><td><span class="dot d-medium"></span>Receipts that don’t track <code>PurchaseId</code>, so a purchase can be granted twice</td></tr>
-						<tr><td>M3</td><td><span class="dot d-medium"></span><code>ProcessReceipt</code> set in more than one script</td></tr>
-						<tr><td>M4</td><td><span class="dot d-high"></span><code>LocalPlayer</code> used inside a server receipt handler</td></tr>
-					</table>
-				</div>
-				<div class="rule-group">
-					<h3>Saving</h3>
-					<table>
-						<tr><td>D1</td><td><span class="dot d-medium"></span><code>SetAsync</code> that can overwrite newer data</td></tr>
-						<tr><td>D2</td><td><span class="dot d-high"></span>DataStore calls with no <code>pcall</code> or retry</td></tr>
-						<tr><td>D3</td><td><span class="dot d-medium"></span>Saving on leave but not on server shutdown</td></tr>
-					</table>
-				</div>
-				<div class="rule-group">
-					<h3>Performance</h3>
-					<table>
-						<tr><td>P1</td><td><span class="dot d-low"></span>Old <code>wait()</code>, <code>spawn()</code>, <code>delay()</code>. Fixed in one click</td></tr>
-						<tr><td>P2</td><td><span class="dot d-high"></span><code>while true do</code> loops that never wait and freeze the game</td></tr>
-						<tr><td>P3</td><td><span class="dot d-low"></span><code>Instance.new(class, parent)</code> setting the parent too early</td></tr>
-					</table>
-				</div>
+			<div>
+				<h3>Shows the safer way</h3>
+				<p>Every issue has a risky-vs-safer code example, and simple ones have a Fix it button. Ctrl+Z undoes it.</p>
 			</div>
-		</div>
-	</section>
-
-	<section class="calm" aria-labelledby="calm-title">
-		<div class="wrap">
-			<div class="intro">
-				<h2 id="calm-title">Quiet on good code</h2>
-				<p>A checker that cries wolf gets uninstalled. Shipshape reads your code the way you wrote it, so correct code stays clean.</p>
-			</div>
-			<div class="calm-list">
-				<div>
-					<h3>Trusts the libraries you trust</h3>
-					<p>ProfileStore, ProfileService, DataStore2 and Promise handle their own errors. Shipshape recognises them and skips them.</p>
-				</div>
-				<div>
-					<h3>Understands your wrappers</h3>
-					<p>A DataStore call inside <code>pcall(function() … end)</code>, or in a helper you call through a retry function, counts as safe.</p>
-				</div>
-				<div>
-					<h3>Ignores strings and comments</h3>
-					<p>Text like <code>"call :SetAsync()"</code> in an error message or commented-out code never triggers a warning.</p>
-				</div>
-				<div>
-					<h3>Shows you the safer way</h3>
-					<p>Press <strong>Why?</strong> on any warning to see the risky code next to a safer version you can copy.</p>
-				</div>
-				<div>
-					<h3>Tells you when something changed</h3>
-					<p>It never checks behind your back. Edit a script and a “New update” notice tells you which one, so you can check again when you’re ready. New issues get a NEW tag.</p>
-				</div>
-				<div>
-					<h3>Lets you decide</h3>
-					<p>Hide a warning with a click, turn whole checks off for a place, or press <strong>Ignore here</strong> and Shipshape writes the comment for you:</p>
-					<pre><span class="c">-- shipshape: ignore D1</span>
+			<div>
+				<h3>Lets you decide</h3>
+				<p>Hide an issue, turn a check off, or leave a comment:</p>
+				<pre><span class="c">-- shipshape: ignore D1</span>
 store:SetAsync(key, defaults)</pre>
-				</div>
 			</div>
 		</div>
-	</section>
+	</div>
+</section>
 
-	<section id="install" aria-labelledby="install-title">
-		<div class="wrap">
-			<div class="intro">
-				<h2 id="install-title">Install in a minute</h2>
-			</div>
-			<ol class="steps">
-				<li><div><h3>Download the plugin file</h3><p><a href="download/Shipshape.rbxmx" download>Shipshape.rbxmx</a> (free beta, 45 KB).</p></div></li>
-				<li><div><h3>Open your plugins folder</h3><p>In Roblox Studio, open the Plugins tab and choose <strong>Plugins Folder</strong>. Move the file there.</p></div></li>
-				<li><div><h3>Click Shipshape</h3><p>It appears in the Plugins tab. Click it, then press <strong>Check game</strong>. Click any issue to jump to the line.</p></div></li>
-			</ol>
+<section class="install" id="install">
+	<div class="wrap">
+		<div class="intro">
+			<h2>Install in a minute</h2>
+			<p>Shipshape is a free beta while we test it with real games.</p>
 		</div>
-	</section>
-</main>
+		<ol class="steps">
+			<li>Download <code>Shipshape.rbxmx</code><p>One file, about 70 KB. The source is on GitHub.</p></li>
+			<li>Put it in your Plugins folder<p>In Studio: Plugins tab › Plugins Folder, then drop the file in.</p></li>
+			<li>Restart Studio and press Shipshape<p>It's in the Plugins tab. Press Check game when you're ready.</p></li>
+		</ol>
+		<div class="cta">
+			<a class="btn btn-main" href="download/Shipshape.rbxmx" download>Download the free beta</a>
+			<a class="btn btn-ghost" href="https://github.com/AxorinDev/shipshape">View the source</a>
+		</div>
+	</div>
+</section>
 
 <footer>
 	<div class="wrap">
-		<a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="28" height="28">Shipshape</a>
-		<p>Made by Socket Studio, a student-run Roblox tools studio. Not affiliated with Roblox Corporation.</p>
+		<span>Made by Socket Studio, a student-run Roblox tools studio. Not affiliated with Roblox Corporation.</span>
+		<a href="https://github.com/AxorinDev/shipshape/blob/main/CHANGELOG.md">Changelog</a>
 	</div>
 </footer>
 
 <script>
-// Shipshape v0.4 results on tests/fixtures/sample (6 scripts). tests/run_fixtures.py keeps this list honest.
+// Shipshape's real output for tests/fixtures/sample. tests/run_fixtures.py checks this list against the rules.
 const FINDINGS = [
-	{ sev: "high", rule: "D2", t: "GetAsync isn't wrapped in pcall", where: "PlayerData  line 6", fix: "Wrap it in pcall and retry, or use ProfileStore." },
-	{ sev: "high", rule: "D2", t: "SetAsync isn't wrapped in pcall", where: "PlayerData  line 12", fix: "Wrap it in pcall and retry, or use ProfileStore." },
-	{ sev: "high", rule: "M1", t: "Purchases are granted from PromptProductPurchaseFinished", where: "Purchases", fix: "Store-tab buyers never get their item. Grant in ProcessReceipt." },
-	{ sev: "high", rule: "S2", t: "Remote handler puts a client-sent value (amount) straight into a .Value", where: "Shop  line 4", fix: "Accept an item id, look up the price on the server." },
-	{ sev: "medium", rule: "D1", t: "SetAsync can overwrite newer data", where: "PlayerData  line 12", fix: "Use UpdateAsync or a session-locking module." },
-	{ sev: "medium", rule: "D3", t: "Data is saved on PlayerRemoving but there's no BindToClose", where: "PlayerData", fix: "Add game:BindToClose so shutdown saves finish." },
-	{ sev: "medium", rule: "S1", t: "Remote handler uses client arguments without type checks", where: "Shop  line 4", fix: "Check each argument with typeof() first." },
-	{ sev: "medium", rule: "S5", t: "LocalScript changes leaderstats", where: "ShopButton  line 7", fix: "A leftover 99999-coins test line. Remove it." },
-	{ sev: "low", rule: "P1", t: "Old wait() instead of task.wait()", where: "PlayerData  line 7", fix: "Shipshape fixes this in one click." },
+	{ sev: "high", rule: "D2", t: "GetAsync isn't wrapped in pcall", where: "PlayerData  line 6" },
+	{ sev: "high", rule: "D2", t: "SetAsync isn't wrapped in pcall", where: "PlayerData  line 12" },
+	{ sev: "high", rule: "M1", t: "Purchases are granted from PromptProductPurchaseFinished", where: "Purchases" },
+	{ sev: "high", rule: "S2", t: "Remote handler puts a client-sent value (amount) straight into a .Value", where: "Shop  line 4" },
+	{ sev: "medium", rule: "D1", t: "SetAsync can overwrite newer data", where: "PlayerData  line 12" },
+	{ sev: "medium", rule: "D3", t: "Data is saved on PlayerRemoving but there's no BindToClose", where: "PlayerData" },
+	{ sev: "medium", rule: "S1", t: "Remote handler uses client arguments without type checks", where: "Shop  line 4" },
+	{ sev: "medium", rule: "S5", t: "LocalScript changes leaderstats", where: "ShopButton  line 7" },
+	{ sev: "low", rule: "P1", t: "Old wait() instead of task.wait()", where: "PlayerData  line 7", fixable: true },
 ];
-const SEV = {
-	high: { label: "High", color: "var(--high)", text: "#B8341A" },
-	medium: { label: "Medium", color: "var(--medium)", text: "#8A6A00" },
-	low: { label: "Low", color: "var(--low)", text: "#51626D" },
-};
+const SUGGESTION = { kind: "Library", t: "Move PlayerData onto ProfileStore too", why: "This game already uses ProfileStore, but PlayerData still calls GetDataStore directly." };
+const SCORE = 14, SCORE_AFTER_FIX = 16;
+
+const COLORS = { high: "#E84D27", medium: "#E6A600", low: "#7C8E97", safe: "#1A9676" };
+const LABEL = { high: "High", medium: "Medium", low: "Low" };
 const $ = (id) => document.getElementById(id);
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let stage = "idle"; // idle -> checked -> fixed
+const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
+let running = false, checked = false;
 
-function scoreOf(list) {
-	let pen = 0, low = 0;
-	for (const f of list) {
-		if (f.sev === "low") low = Math.min(low + 2, 10);
-		else pen += f.sev === "high" ? 15 : 6;
-	}
-	return Math.max(0, 100 - pen - low);
+function verdictFor(s) {
+	if (s >= 85) return ["No big risks found", COLORS.safe];
+	if (s >= 60) return ["Fix these before launch", COLORS.medium];
+	return ["Not safe to launch yet", COLORS.high];
 }
-function setScore(n) {
-	$("score").textContent = n;
-	const lvl = $("level");
-	lvl.style.height = n + "%";
-	lvl.className = "level" + (n < 60 ? " bad" : n < 85 ? " mid" : "");
-	$("score").style.color = n < 60 ? "var(--high)" : n < 85 ? "var(--medium)" : "#3CD3A8";
-	$("verdict").textContent = n < 60 ? "Not safe to launch yet" : n < 85 ? "Fix these before launch" : "Ready to launch";
+function setScore(to, from = 0) {
+	const [text, color] = verdictFor(to);
+	$("verdict").textContent = text;
+	const tile = $("tile");
+	tile.style.color = color;
+	tile.style.background = color + "26";
+	$("gauge").firstElementChild.style.width = to + "%";
+	$("gauge").firstElementChild.style.background = color;
+	const start = performance.now(), dur = reduce ? 0 : 700;
+	const step = (now) => {
+		const k = dur ? Math.min(1, (now - start) / dur) : 1;
+		tile.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 4)));
+		if (k < 1) requestAnimationFrame(step);
+	};
+	requestAnimationFrame(step);
+}
+function toast(text) {
+	const t = $("toast");
+	t.textContent = text;
+	t.classList.add("show");
+	setTimeout(() => t.classList.remove("show"), 2800);
 }
 function card(f) {
-	const li = document.createElement("li");
-	li.className = "finding";
-	li.style.setProperty("--sev", SEV[f.sev].color);
-	li.style.setProperty("--sevtext", SEV[f.sev].text);
-	li.innerHTML = `<div><div class="sev">${SEV[f.sev].label} · ${f.rule}</div><div class="t"></div><div class="where"></div><div class="fix"></div></div>`;
-	li.querySelector(".t").textContent = f.t;
-	li.querySelector(".where").textContent = f.where;
-	li.querySelector(".fix").textContent = f.fix;
-	return li;
-}
-const wait = (ms) => new Promise((r) => setTimeout(r, reduce ? 0 : ms));
-
-async function check() {
-	const btn = $("run");
-	btn.disabled = true;
-	const list = $("findings");
-	if (stage === "idle") {
-		list.innerHTML = "";
-		$("status").textContent = "Checking 6 scripts…";
-		const shown = [];
-		for (const f of FINDINGS) {
-			const li = card(f);
-			list.appendChild(li);
-			void li.offsetWidth; // start the entry transition from the hidden state
-			li.classList.add("show");
-			shown.push(f);
-			setScore(scoreOf(shown));
-			await wait(260);
-		}
-		$("status").textContent = `${FINDINGS.length} issues in 6 scripts`;
-		btn.textContent = "Fix them and check again";
-		stage = "checked";
-	} else if (stage === "checked") {
-		$("status").textContent = "Fixing and checking again…";
-		const items = [...list.children];
-		for (let i = 0; i < items.length; i++) {
-			items[i].classList.add("fixed");
-			setScore(scoreOf(FINDINGS.slice(i + 1)));
-			await wait(160);
-		}
-		$("status").textContent = "0 issues. The fixed sample scores 100.";
-		btn.textContent = "Start over";
-		stage = "fixed";
+	const el = document.createElement("div");
+	el.className = "s-card";
+	el.style.setProperty("--c", COLORS[f.sev]);
+	el.innerHTML = `<div class="s-tag">${LABEL[f.sev]} · ${f.rule}${f.fixable ? ' <span class="s-badge">1-click fix</span>' : ""}</div>
+		<div class="s-title"></div><div class="s-where"></div>
+		<div class="s-row"><button class="s-btn primary">${f.fixable ? "Fix it" : "Open"}</button><button class="s-btn" tabindex="-1">Show safer code</button><button class="s-btn" tabindex="-1">•••</button></div>`;
+	el.querySelector(".s-title").textContent = f.t;
+	el.querySelector(".s-where").textContent = f.where;
+	if (f.fixable) {
+		el.querySelector(".primary").addEventListener("click", async () => {
+			el.classList.add("gone");
+			await wait(350);
+			el.remove();
+			setScore(SCORE_AFTER_FIX, SCORE);
+			toast("Fixed P1 in PlayerData. Score 14 → 16. Ctrl+Z undoes it.");
+		});
 	} else {
-		list.innerHTML = '<li class="empty">Press “Check game” to run Shipshape on the sample.</li>';
-		$("score").textContent = "–";
-		$("score").style.color = "";
-		$("verdict").textContent = "Not checked yet";
-		$("level").style.height = "0%";
-		$("status").textContent = "6 scripts in the sample game";
-		btn.textContent = "Check game";
-		stage = "idle";
+		el.querySelector(".primary").tabIndex = -1;
 	}
-	btn.disabled = false;
+	return el;
 }
-$("run").addEventListener("click", check);
+async function check() {
+	if (running) return;
+	running = true;
+	$("notice").classList.remove("show");
+	const list = $("list"), gauge = $("gauge");
+	$("check").textContent = "Checking…";
+	gauge.classList.add("loading");
+	$("tile").style.opacity = .5;
+	await wait(650);
+	gauge.classList.remove("loading");
+	$("tile").style.opacity = 1;
+	$("check").textContent = "Check again";
+	$("sum").textContent = "Checked 6 scripts just now.";
+	list.innerHTML = "";
+	setScore(SCORE);
+	const cards = FINDINGS.map(card);
+	cards.forEach((c) => list.appendChild(c));
+	const sect = document.createElement("div");
+	sect.className = "s-sect";
+	sect.innerHTML = "Suggestions<small>Based on what's in your scripts. They don't change the score.</small>";
+	const sg = document.createElement("div");
+	sg.className = "s-sugg";
+	sg.innerHTML = `<div class="k"></div><strong></strong><p></p>`;
+	sg.querySelector(".k").textContent = SUGGESTION.kind;
+	sg.querySelector("strong").textContent = SUGGESTION.t;
+	sg.querySelector("p").textContent = SUGGESTION.why;
+	list.append(sect, sg);
+	for (const [i, c] of cards.entries()) {
+		await wait(i < 6 ? 60 : 0);
+		c.classList.add("in");
+	}
+	sg.classList.add("in");
+	running = false;
+	checked = true;
+	$("replay").hidden = false;
+	await wait(4000);
+	if (!running) {
+		$("notice").classList.add("show");
+		$("check").textContent = "Check again •";
+	}
+}
+$("check").addEventListener("click", check);
+$("notice").addEventListener("click", check);
+$("replay").addEventListener("click", () => { checked = false; check(); });
+// Start once the window is on screen, so people see the whole run.
+new IntersectionObserver((entries, obs) => {
+	if (entries[0].isIntersecting) {
+		obs.disconnect();
+		setTimeout(() => { if (!checked) check(); }, reduce ? 0 : 900);
+	}
+}, { threshold: 0.6 }).observe($("studio"));
 </script>
 </body>
 </html>
