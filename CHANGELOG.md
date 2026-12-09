@@ -8,6 +8,10 @@
 - Score history: Settings shows your last 12 scores for this place.
 - "Turn off this check for this place" in every issue's ••• menu.
 - New setting: Show changes before fixing (on by default).
+- Zoom setting: 100%, 115% or 130%.
+- Check when this place opens (off by default).
+- "Open next issue" action: bind it to a key in File > Advanced > Customize Shortcuts to step through every issue.
+- In search, Enter opens the first match and Escape clears it.
 
 ## 0.5.0 (2026-12-09)
 

@@ -1,18 +1,18 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #root .shot { position: absolute; top: 160px; height: 720px; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.5); }
+    #root .shot { position: absolute; top: 200px; height: 680px; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.5); }
     #root .shot img { height: 100%; display: block; }
     #tune-settings { left: 980px; }
-    #tune-checks { left: 1464px; }
+    #tune-checks { left: 1458px; }
     #root .say { position: absolute; left: 160px; top: 330px; width: 780px; font-size: 80px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.06; }
     #tune-sub { position: absolute; left: 160px; top: 460px; width: 760px; font-size: 38px; color: #AFC2CC; line-height: 1.4; }
   </style>
   <div id="root" data-composition-id="tune" data-width="1920" data-height="1080" data-layout-allow-overflow>
-    <div id="tune-settings" class="shot clip" data-start="0" data-duration="8"><img src="assets/settings.jpg" alt="Shipshape settings tab"></div>
-    <div id="tune-checks" class="shot clip" data-start="0" data-duration="8"><img src="assets/checks.jpg" alt="Shipshape checks tab"></div>
+    <div id="tune-settings" class="shot clip" data-start="0" data-duration="8"><img src="assets/ui-settings.jpg" alt="Shipshape settings tab"></div>
+    <div id="tune-checks" class="shot clip" data-start="0" data-duration="8"><img src="assets/ui-checks.jpg" alt="Shipshape checks tab"></div>
     <div id="tune-l1" class="say clip" data-start="0" data-duration="8">Make it yours.</div>
-    <div id="tune-sub" class="clip" data-start="0" data-duration="8">Turn any of the 15 checks off. Group by script, compact cards, suggestions like ProfileStore, and more.</div>
+    <div id="tune-sub" class="clip" data-start="0" data-duration="8">Turn any of the 16 checks off. See your score over time. Mac and Windows shortcuts, compact cards, and more.</div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });

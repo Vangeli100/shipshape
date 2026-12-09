@@ -1,38 +1,45 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #fix-cam { position: absolute; left: 1240px; top: 100px; width: 562px; height: 880px; transform-origin: 562px 330px; }
-    #fix-shot { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.5); }
-    #fix-shot img { width: 100%; height: 100%; display: block; }
-    #fix-btn { position: absolute; left: 452px; top: 308px; width: 88px; height: 44px; border-radius: 8px; background: #2A55D6; opacity: 0; }
-    #fix-toast { position: absolute; left: 22px; right: 22px; bottom: 26px; border-radius: 10px; background: #1A9676; color: #fff; font-size: 28px; font-weight: 700; padding: 14px 18px; line-height: 1.35; }
+    #fix-cam { position: absolute; left: 1240px; top: 100px; width: 562px; height: 842px; transform-origin: 400px 720px; }
+    #root .shot { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.5); }
+    #root .shot img { width: 100%; height: 100%; display: block; }
+    #fix-btn { position: absolute; left: 31px; top: 768px; width: 74px; height: 42px; border-radius: 8px; background: #FFFFFF; opacity: 0; }
     #root .say { position: absolute; left: 160px; top: 330px; width: 800px; font-size: 84px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.06; }
-    #fix-sub { position: absolute; left: 160px; top: 580px; font-size: 40px; color: #AFC2CC; }
-    #fix-sub b { color: #F3F6F7; font-family: "JetBrains Mono", monospace; }
+    #fix-sub { position: absolute; left: 160px; top: 580px; width: 820px; font-size: 40px; color: #AFC2CC; line-height: 1.4; }
+    #fix-sub b { color: #F3F6F7; font-family: "JetBrains Mono", monospace; font-weight: 600; }
+    #fix-res { position: absolute; left: 160px; top: 520px; font-size: 40px; color: #AFC2CC; }
+    #fix-res b { color: #1FB38A; }
   </style>
   <div id="root" data-composition-id="fix" data-width="1920" data-height="1080">
     <div id="fix-cam" class="clip" data-start="0" data-duration="8">
-      <div id="fix-shot"><img src="assets/issues.jpg" alt=""></div>
+      <div id="fix-before" class="shot"><img src="assets/ui-preview.jpg" alt="Shipshape showing the two lines Fix all will change"></div>
+      <div id="fix-after" class="shot"><img src="assets/ui-fixed.jpg" alt="Shipshape after Fix all: score 12 to 16"></div>
       <div id="fix-btn"></div>
-      <div id="fix-toast">Fixed 2 issues in 2 scripts. Ctrl+Z undoes it.</div>
     </div>
-    <div id="fix-l1" class="say clip" data-start="0" data-duration="4.9">Simple fixes take one click.</div>
-    <div id="fix-l2" class="say clip" data-start="4.9" data-duration="3.1">Or hide it, ignore it, or open the script.</div>
-    <div id="fix-sub" class="clip" data-start="0" data-duration="4.9">Old <b>wait()</b> becomes <b>task.wait()</b>.<br>Undo it any time with <b>Ctrl+Z</b>.</div>
+    <div id="fix-l1" class="say clip" data-start="0" data-duration="3.3">You see every change first.</div>
+    <div id="fix-sub" class="clip" data-start="0" data-duration="3.3">Old <b>wait()</b> becomes <b>task.wait()</b>.<br>Nothing else in your scripts moves.</div>
+    <div id="fix-l2" class="say clip" data-start="3.3" data-duration="2.6">Then one click.</div>
+    <div id="fix-res" class="clip" data-start="3.3" data-duration="2.6">Score 12 → <b>16</b>. Undo with Ctrl+Z or Cmd+Z.</div>
+    <div id="fix-l3" class="say clip" data-start="5.9" data-duration="2.1">Or hide it, ignore it, or open the script.</div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    tl.fromTo("#fix-cam", { opacity: 0, filter: "blur(12px)", scale: 1 }, { opacity: 1, filter: "blur(0px)", scale: 1.35, duration: 0.9, ease: "expo.out" }, 0);
+    tl.set("#fix-after", { opacity: 0 }, 0);
+    tl.fromTo("#fix-cam", { opacity: 0, filter: "blur(12px)", scale: 1 }, { opacity: 1, filter: "blur(0px)", scale: 1.3, duration: 0.9, ease: "expo.out" }, 0);
     tl.fromTo("#fix-l1", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.3);
-    tl.fromTo("#fix-sub", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 1.0);
-    tl.fromTo("#fix-btn", { opacity: 0 }, { opacity: 0.55, duration: 0.08 }, 2.4);
-    tl.to("#fix-btn", { opacity: 0, duration: 0.25 }, 2.5);
-    tl.to("#fix-cam", { scale: 1.0, duration: 0.8, ease: "power2.inOut" }, 2.7);
-    tl.fromTo("#fix-toast", { opacity: 0, y: 70 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, 3.0);
-    tl.to(["#fix-l1", "#fix-sub"], { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.05, ease: "power3.in" }, 4.65);
-    tl.fromTo("#fix-l2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 5.0);
-    tl.to("#fix-cam", { scale: 1.2, y: -60, duration: 1.0, ease: "power2.inOut" }, 4.9);
-    tl.to("#fix-l2", { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" }, 7.55);
+    tl.fromTo("#fix-sub", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 0.9);
+    tl.fromTo("#fix-btn", { opacity: 0 }, { opacity: 0.35, duration: 0.08 }, 2.75);
+    tl.to("#fix-btn", { opacity: 0, duration: 0.25 }, 2.85);
+    tl.to(["#fix-l1", "#fix-sub"], { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.05, ease: "power3.in" }, 3.05);
+    tl.to("#fix-cam", { scale: 1.18, duration: 0.7, ease: "power3.inOut" }, 3.0);
+    tl.to("#fix-after", { opacity: 1, duration: 0.25, ease: "none" }, 3.15);
+    tl.fromTo("#fix-l2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 3.4);
+    tl.fromTo("#fix-res", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 3.8);
+    tl.to(["#fix-l2", "#fix-res"], { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.05, ease: "power3.in" }, 5.65);
+    tl.fromTo("#fix-l3", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 6.0);
+    tl.to("#fix-cam", { y: -40, duration: 1.6, ease: "power1.inOut" }, 6.0);
+    tl.to("#fix-l3", { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" }, 7.6);
     tl.to("#fix-cam", { opacity: 0, x: 200, filter: "blur(12px)", duration: 0.35, ease: "power3.in" }, 7.6);
     window.__timelines["fix"] = tl;
   </script>

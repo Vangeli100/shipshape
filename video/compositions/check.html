@@ -1,10 +1,10 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #chk-cam { position: absolute; left: 1180px; top: 100px; width: 562px; height: 880px; transform-origin: 281px 470px; }
+    #chk-cam { position: absolute; left: 1180px; top: 100px; width: 562px; height: 842px; transform-origin: 281px 470px; }
     #chk-shot { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.5); }
     #chk-shot img { width: 100%; height: 100%; display: block; }
-    #chk-box { position: absolute; left: 18px; top: 368px; width: 526px; height: 198px; border: 4px solid #F2B705; border-radius: 14px; }
+    #chk-box { position: absolute; left: 14px; top: 345px; width: 534px; height: 198px; border: 4px solid #F2B705; border-radius: 14px; }
     #root .say { position: absolute; left: 160px; top: 380px; width: 880px; font-size: 80px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.06; }
     #chk-score { position: absolute; left: 160px; top: 300px; }
     #chk-num { font-size: 260px; font-weight: 900; color: #E84D27; letter-spacing: -0.05em; line-height: 1; }
@@ -15,7 +15,7 @@
   </style>
   <div id="root" data-composition-id="check" data-width="1920" data-height="1080">
     <div id="chk-cam" class="clip" data-start="0" data-duration="12">
-      <div id="chk-shot"><img src="assets/issues.jpg" alt="Shipshape showing 10 issues in a sample game"></div>
+      <div id="chk-shot"><img src="assets/ui-issues.jpg" alt="Shipshape showing 10 issues in a sample game"></div>
       <div id="chk-box"></div>
     </div>
     <div id="chk-l1" class="say clip" data-start="0" data-duration="3.7">One click checks every script.</div>
