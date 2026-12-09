@@ -1,46 +1,48 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #fix-cam { position: absolute; left: 1240px; top: 100px; width: 562px; height: 842px; transform-origin: 400px 720px; }
-    #root .shot { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.5); }
-    #root .shot img { width: 100%; height: 100%; display: block; }
-    #fix-btn { position: absolute; left: 31px; top: 768px; width: 74px; height: 42px; border-radius: 8px; background: #FFFFFF; opacity: 0; }
-    #root .say { position: absolute; left: 160px; top: 330px; width: 800px; font-size: 84px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.06; }
-    #fix-sub { position: absolute; left: 160px; top: 580px; width: 820px; font-size: 40px; color: #AFC2CC; line-height: 1.4; }
-    #fix-sub b { color: #F3F6F7; font-family: "JetBrains Mono", monospace; font-weight: 600; }
-    #fix-res { position: absolute; left: 160px; top: 520px; font-size: 40px; color: #AFC2CC; }
-    #fix-res b { color: #1FB38A; }
+    #root .col { position: absolute; left: 160px; top: 0; width: 820px; height: 1080px; display: flex; flex-direction: column; justify-content: center; }
+    #root .col.wide { width: 1600px; }
+    #root .h { font-size: 84px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.06; }
+    #root .h.big { font-size: 104px; }
+    #root .sub { font-size: 36px; line-height: 1.45; color: #AFC2CC; margin-top: 28px; max-width: 760px; }
+    #root .sub b { color: #F3F6F7; font-weight: 600; }
+    #root .sub code, #root .h code { font-family: "JetBrains Mono", monospace; font-size: 0.9em; color: #F3F6F7; }
+    #root .kick { font-size: 32px; font-weight: 700; color: #E84D27; margin-bottom: 22px; }
+    #root .panel { position: absolute; left: 1110px; top: 125px; width: 554px; height: 830px; border-radius: 16px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.45); background: #1B1C1F; }
+    #root .panel img { position: absolute; left: 0; top: 0; width: 554px; height: 830px; display: block; }
+
+    #fx-btn { position: absolute; left: 31px; top: 758px; width: 74px; height: 42px; border-radius: 8px; background: #FFFFFF; opacity: 0; }
+    #fx-score b { color: #1FB38A; }
+
   </style>
   <div id="root" data-composition-id="fix" data-width="1920" data-height="1080">
-    <div id="fix-cam" class="clip" data-start="0" data-duration="8">
-      <div id="fix-before" class="shot"><img src="assets/ui-preview.jpg" alt="Shipshape showing the two lines Fix all will change"></div>
-      <div id="fix-after" class="shot"><img src="assets/ui-fixed.jpg" alt="Shipshape after Fix all: score 12 to 16"></div>
-      <div id="fix-btn"></div>
-    </div>
-    <div id="fix-l1" class="say clip" data-start="0" data-duration="3.3">You see every change first.</div>
-    <div id="fix-sub" class="clip" data-start="0" data-duration="3.3">Old <b>wait()</b> becomes <b>task.wait()</b>.<br>Nothing else in your scripts moves.</div>
-    <div id="fix-l2" class="say clip" data-start="3.3" data-duration="2.6">Then one click.</div>
-    <div id="fix-res" class="clip" data-start="3.3" data-duration="2.6">Score 12 → <b>16</b>. Undo with Ctrl+Z or Cmd+Z.</div>
-    <div id="fix-l3" class="say clip" data-start="5.9" data-duration="2.1">Or hide it, ignore it, or open the script.</div>
+    <div id="fx-panel" class="panel clip" data-start="0" data-duration="10"><div id="fx-zoom" style="position:absolute;inset:0"><img id="fx-before" src="assets/ui-preview.jpg" alt="The two lines Fix all will change"><img id="fx-after" src="assets/ui-fixed.jpg" alt="After Fix all: score 12 to 16"><div id="fx-btn"></div></div></div>
+    <div id="fx-t1" class="col clip" data-start="0" data-duration="5"><div class="h">You see every change first.</div><div class="sub">Old <code>wait()</code> becomes <code>task.wait()</code>. Nothing else in your scripts moves.</div></div>
+    <div id="fx-t2" class="col clip" data-start="5" data-duration="5"><div class="h">Then one click.</div><div id="fx-score" class="sub">Score 12 to <b>16</b>. Undo it with Ctrl+Z, or Cmd+Z on a Mac.</div></div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    tl.set("#fix-after", { opacity: 0 }, 0);
-    tl.fromTo("#fix-cam", { opacity: 0, filter: "blur(12px)", scale: 1 }, { opacity: 1, filter: "blur(0px)", scale: 1.3, duration: 0.9, ease: "expo.out" }, 0);
-    tl.fromTo("#fix-l1", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.3);
-    tl.fromTo("#fix-sub", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 0.9);
-    tl.fromTo("#fix-btn", { opacity: 0 }, { opacity: 0.35, duration: 0.08 }, 2.75);
-    tl.to("#fix-btn", { opacity: 0, duration: 0.25 }, 2.85);
-    tl.to(["#fix-l1", "#fix-sub"], { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.05, ease: "power3.in" }, 3.05);
-    tl.to("#fix-cam", { scale: 1.18, duration: 0.7, ease: "power3.inOut" }, 3.0);
-    tl.to("#fix-after", { opacity: 1, duration: 0.25, ease: "none" }, 3.15);
-    tl.fromTo("#fix-l2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 3.4);
-    tl.fromTo("#fix-res", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 3.8);
-    tl.to(["#fix-l2", "#fix-res"], { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.05, ease: "power3.in" }, 5.65);
-    tl.fromTo("#fix-l3", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 6.0);
-    tl.to("#fix-cam", { y: -40, duration: 1.6, ease: "power1.inOut" }, 6.0);
-    tl.to("#fix-l3", { opacity: 0, filter: "blur(8px)", duration: 0.18, ease: "power3.in" }, 7.6);
-    tl.to("#fix-cam", { opacity: 0, x: 200, filter: "blur(12px)", duration: 0.35, ease: "power3.in" }, 7.6);
+    const inText = (sel, at, stagger = 0.12) => tl.fromTo(sel, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out", stagger, immediateRender: false }, at);
+    const outText = (sel, at) => tl.to(sel, { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" }, at);
+    const inPanel = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, at);
+    const outPanel = (sel, at) => tl.to(sel, { opacity: 0, y: 20, duration: 0.35, ease: "power2.in" }, at);
+    const zoom = (sel, origin, scale, at, duration = 0.9) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power3.inOut" }, at); };
+
+    tl.set("#fx-after", { opacity: 0 }, 0);
+    inPanel("#fx-panel", 0.1);
+    inText("#fx-t1 > *", 0.4);
+    zoom("#fx-zoom", "0px 700px", 1.22, 1.0, 1.0);
+    tl.fromTo("#fx-btn", { opacity: 0 }, { opacity: 0.35, duration: 0.08 }, 4.3);
+    tl.to("#fx-btn", { opacity: 0, duration: 0.25 }, 4.4);
+    outText("#fx-t1 > *", 4.65);
+    tl.to("#fx-after", { opacity: 1, duration: 0.25, ease: "none" }, 4.7);
+    zoom("#fx-zoom", "0px 780px", 1.22, 4.7, 0.01);
+    inText("#fx-t2 > *", 5.1);
+    zoom("#fx-zoom", "0px 780px", 1.0, 8.6, 0.9);
+    outText("#fx-t2 > *", 9.6);
+    outPanel("#fx-panel", 9.6);
+
     window.__timelines["fix"] = tl;
   </script>
 </template>

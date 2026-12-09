@@ -1,25 +1,37 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #root .line { position: absolute; left: 160px; top: 380px; font-size: 104px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; }
-    #root .line span { display: inline-block; margin-right: 0.24em; }
-    #hook-b { top: 330px; }
-    #hook-c { position: absolute; left: 160px; top: 600px; font-size: 52px; font-weight: 700; color: #E84D27; }
-    #hook-c span { display: inline-block; margin-right: 0.4em; }
+    #root .col { position: absolute; left: 160px; top: 0; width: 820px; height: 1080px; display: flex; flex-direction: column; justify-content: center; }
+    #root .col.wide { width: 1600px; }
+    #root .h { font-size: 84px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.06; }
+    #root .h.big { font-size: 104px; }
+    #root .sub { font-size: 36px; line-height: 1.45; color: #AFC2CC; margin-top: 28px; max-width: 760px; }
+    #root .sub b { color: #F3F6F7; font-weight: 600; }
+    #root .sub code, #root .h code { font-family: "JetBrains Mono", monospace; font-size: 0.9em; color: #F3F6F7; }
+    #root .kick { font-size: 32px; font-weight: 700; color: #E84D27; margin-bottom: 22px; }
+    #root .panel { position: absolute; left: 1110px; top: 125px; width: 554px; height: 830px; border-radius: 16px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.45); background: #1B1C1F; }
+    #root .panel img { position: absolute; left: 0; top: 0; width: 554px; height: 830px; display: block; }
+
+    #hook-c { color: #E84D27; font-size: 52px; font-weight: 700; margin-top: 34px; }
+
   </style>
   <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
-    <div id="hook-a" class="line clip" data-start="0" data-duration="2.9"><span>Your</span><span>game</span><span>works</span><span>in</span><span>Studio.</span></div>
-    <div id="hook-b" class="line clip" data-start="2.9" data-duration="3.1"><span>Then</span><span>real</span><span>players</span><span>join.</span></div>
-    <div id="hook-c" class="clip" data-start="3.6" data-duration="2.4"><span>Exploiters.</span><span>Lost</span><span>purchases.</span><span>Lost</span><span>saves.</span></div>
+    <div id="hook-a" class="col wide clip" data-start="0" data-duration="3.2"><div class="h big">Your game works in Studio.</div></div>
+    <div id="hook-b" class="col wide clip" data-start="3.2" data-duration="3.8"><div class="h big">Then real players join.</div><div id="hook-c">Exploiters. Lost purchases. Lost saves.</div></div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    const words = (sel, at, gap = 0.08) => tl.fromTo(sel, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power4.out", stagger: gap }, at);
-    tl.fromTo("#hook-a span", { opacity: 1 }, { opacity: 1, duration: 0.01 }, 0); // on screen from the first frame (thumbnail)
-    tl.to("#hook-a span", { opacity: 0, filter: "blur(8px)", duration: 0.14, stagger: 0.03, ease: "power3.in" }, 2.6);
-    words("#hook-b span", 3.0);
-    words("#hook-c span", 3.75, 0.11);
-    tl.to(["#hook-b span", "#hook-c span"], { opacity: 0, filter: "blur(8px)", duration: 0.15, stagger: 0.02, ease: "power3.in" }, 5.55);
+    const inText = (sel, at, stagger = 0.12) => tl.fromTo(sel, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out", stagger, immediateRender: false }, at);
+    const outText = (sel, at) => tl.to(sel, { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" }, at);
+    const inPanel = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, at);
+    const outPanel = (sel, at) => tl.to(sel, { opacity: 0, y: 20, duration: 0.35, ease: "power2.in" }, at);
+    const zoom = (sel, origin, scale, at, duration = 0.9) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power3.inOut" }, at); };
+
+    outText("#hook-a .h", 2.85);
+    inText("#hook-b .h", 3.3);
+    inText("#hook-c", 4.1);
+    outText(["#hook-b .h", "#hook-c"], 6.55);
+
     window.__timelines["hook"] = tl;
   </script>
 </template>

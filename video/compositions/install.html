@@ -1,52 +1,59 @@
 <template>
   <style>
     #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
-    #root .step { position: absolute; left: 160px; top: 330px; width: 820px; }
-    #root .num { font-size: 150px; font-weight: 900; color: #D9483C; line-height: 1; letter-spacing: -0.04em; }
-    #root .say { font-size: 76px; font-weight: 900; letter-spacing: -0.025em; line-height: 1.06; margin-top: 18px; }
-    #root .sub { font-size: 34px; color: #AFC2CC; margin-top: 22px; font-weight: 400; }
-    #ins-file { position: absolute; left: 1180px; top: 420px; width: 520px; height: 140px; border-radius: 22px; background: #F3F6F7; color: #13232F; display: flex; align-items: center; gap: 28px; padding: 0 34px; font-size: 40px; font-weight: 700; box-shadow: 0 30px 60px rgba(0,0,0,.35); z-index: 3; }
+    #root .col { position: absolute; left: 160px; top: 0; width: 820px; height: 1080px; display: flex; flex-direction: column; justify-content: center; }
+    #root .col.wide { width: 1600px; }
+    #root .h { font-size: 84px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.06; }
+    #root .h.big { font-size: 104px; }
+    #root .sub { font-size: 36px; line-height: 1.45; color: #AFC2CC; margin-top: 28px; max-width: 760px; }
+    #root .sub b { color: #F3F6F7; font-weight: 600; }
+    #root .sub code, #root .h code { font-family: "JetBrains Mono", monospace; font-size: 0.9em; color: #F3F6F7; }
+    #root .kick { font-size: 32px; font-weight: 700; color: #E84D27; margin-bottom: 22px; }
+    #root .panel { position: absolute; left: 1110px; top: 125px; width: 554px; height: 830px; border-radius: 16px; overflow: hidden; box-shadow: 0 40px 90px rgba(0,0,0,.45); background: #1B1C1F; }
+    #root .panel img { position: absolute; left: 0; top: 0; width: 554px; height: 830px; display: block; }
+
+    #root .vis { position: absolute; left: 1110px; top: 0; width: 600px; height: 1080px; display: flex; align-items: center; justify-content: center; }
+    #ins-file { width: 520px; height: 140px; border-radius: 22px; background: #F3F6F7; color: #13232F; display: flex; align-items: center; gap: 28px; padding: 0 34px; font-size: 40px; font-weight: 700; box-shadow: 0 30px 60px rgba(0,0,0,.35); }
     #ins-file img { width: 76px; height: 76px; }
     #ins-file small { display: block; font-size: 28px; font-weight: 400; color: #586973; }
-    #ins-folder { position: absolute; left: 1180px; top: 560px; width: 520px; height: 300px; z-index: 2; }
+    #ins-folder { width: 520px; height: 320px; position: relative; }
     #ins-folder .tab { position: absolute; left: 0; top: 0; width: 200px; height: 50px; border-radius: 18px 18px 0 0; background: #2C5A79; }
     #ins-folder .body { position: absolute; left: 0; top: 34px; right: 0; bottom: 0; border-radius: 0 22px 22px 22px; background: #23506D; display: flex; align-items: flex-end; padding: 30px 36px; font-size: 40px; font-weight: 700; }
-    #ins-bar { position: absolute; left: 1100px; top: 430px; width: 680px; height: 220px; border-radius: 22px; background: #232428; padding: 26px 30px; box-shadow: 0 30px 60px rgba(0,0,0,.35); }
+    #ins-mini { position: absolute; left: 150px; top: 120px; width: 300px; height: 84px; border-radius: 16px; background: #F3F6F7; color: #13232F; display: flex; align-items: center; gap: 16px; padding: 0 20px; font-size: 26px; font-weight: 700; }
+    #ins-mini img { width: 44px; height: 44px; }
+    #ins-bar { width: 600px; border-radius: 22px; background: #232428; padding: 28px 32px 34px; box-shadow: 0 30px 60px rgba(0,0,0,.35); }
     #ins-bar .tabs { display: flex; gap: 34px; font-size: 28px; color: #9A9EA6; font-weight: 700; }
     #ins-bar .tabs b { color: #E3E5E8; border-bottom: 4px solid #3B6CF6; padding-bottom: 8px; }
     #ins-btn { margin-top: 34px; width: 200px; height: 120px; border-radius: 14px; background: #2E3035; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: 28px; font-weight: 700; color: #E3E5E8; }
     #ins-btn img { width: 54px; height: 54px; }
+
   </style>
   <div id="root" data-composition-id="install" data-width="1920" data-height="1080">
-    <div id="ins-s1" class="step clip" data-start="0" data-duration="3.6"><div class="num">1</div><div class="say">Download Shipshape.</div><div class="sub">Free. One file. The source is on GitHub.</div></div>
-    <div id="ins-s2" class="step clip" data-start="3.6" data-duration="3.6"><div class="num">2</div><div class="say">Drop it in your Plugins folder.</div><div class="sub">Studio › Plugins tab › Plugins Folder</div></div>
-    <div id="ins-s3" class="step clip" data-start="7.2" data-duration="3.8"><div class="num">3</div><div class="say">Restart Studio. Press Shipshape.</div><div class="sub">It never checks on its own.</div></div>
-    <div id="ins-file" class="clip" data-start="0" data-duration="6.9"><img src="assets/mark.svg" alt=""><div>Shipshape.rbxmx<small>about 100 KB</small></div></div>
-    <div id="ins-folder" class="clip" data-start="3.6" data-duration="3.3"><div class="tab"></div><div class="body">Plugins</div></div>
-    <div id="ins-bar" class="clip" data-start="7.0" data-duration="4"><div class="tabs"><span>Home</span><span>Model</span><b>Plugins</b><span>Test</span></div><div id="ins-btn"><img src="assets/mark.svg" alt="">Shipshape</div></div>
+    <div id="ins-t1" class="col clip" data-start="0" data-duration="4.3"><div class="kick">Step 1 of 3</div><div class="h">Download Shipshape.</div><div class="sub">Free. One file, about 110 KB. The source is public.</div></div>
+    <div id="ins-t2" class="col clip" data-start="4.3" data-duration="4.3"><div class="kick">Step 2 of 3</div><div class="h">Put it in your Plugins folder.</div><div class="sub">In Studio: Plugins tab, then Plugins Folder.</div></div>
+    <div id="ins-t3" class="col clip" data-start="8.6" data-duration="4.4"><div class="kick">Step 3 of 3</div><div class="h">Restart Studio and press Shipshape.</div><div class="sub">It only checks when you ask it to.</div></div>
+    <div id="ins-v1" class="vis clip" data-start="0" data-duration="4.3"><div id="ins-file"><img src="assets/mark.svg" alt=""><div>Shipshape.rbxmx<small>about 110 KB</small></div></div></div>
+    <div id="ins-v2" class="vis clip" data-start="4.3" data-duration="4.3"><div id="ins-folder"><div class="tab"></div><div class="body">Plugins</div><div id="ins-mini"><img src="assets/mark.svg" alt="">Shipshape.rbxmx</div></div></div>
+    <div id="ins-v3" class="vis clip" data-start="8.6" data-duration="4.4"><div id="ins-bar"><div class="tabs"><span>Home</span><span>Model</span><b>Plugins</b><span>Test</span></div><div id="ins-btn"><img src="assets/mark.svg" alt="">Shipshape</div></div></div>
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    const step = (id, at) => {
-      tl.fromTo(`${id} .num`, { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.5, ease: "expo.out" }, at);
-      tl.fromTo(`${id} .say`, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, at + 0.15);
-      tl.fromTo(`${id} .sub`, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, at + 0.5);
-    };
-    const leave = (id, at) => tl.to(`${id} > *`, { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.04, ease: "power3.in" }, at);
-    step("#ins-s1", 0.2); leave("#ins-s1", 3.3);
-    step("#ins-s2", 3.75); leave("#ins-s2", 6.9);
-    step("#ins-s3", 7.35);
-    tl.fromTo("#ins-file", { opacity: 0, y: 60, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: "expo.out" }, 0.4);
-    tl.fromTo("#ins-folder", { opacity: 0, y: 80 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 3.7);
-    tl.to("#ins-file", { y: 250, scale: 0.7, duration: 0.6, ease: "power3.inOut" }, 4.6);
-    tl.to("#ins-file", { opacity: 0, duration: 0.2, ease: "power2.in" }, 5.05);
-    tl.fromTo("#ins-folder .body", { backgroundColor: "#23506D" }, { backgroundColor: "#2F6C93", duration: 0.25, ease: "power2.out" }, 5.1);
-    tl.to("#ins-folder", { opacity: 0, y: 40, duration: 0.25, ease: "power3.in" }, 6.6);
-    tl.fromTo("#ins-bar", { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.6, ease: "expo.out" }, 7.1);
-    tl.fromTo("#ins-btn", { backgroundColor: "#2E3035", scale: 1 }, { backgroundColor: "#3B6CF6", scale: 0.95, duration: 0.12, ease: "power2.out" }, 9.0);
-    tl.to("#ins-btn", { scale: 1, duration: 0.25, ease: "power3.out" }, 9.12);
-    tl.to("#ins-bar", { scale: 6, opacity: 0, duration: 0.5, ease: "power3.in" }, 10.4);
-    tl.to("#ins-s3 > *", { opacity: 0, filter: "blur(8px)", duration: 0.18, stagger: 0.03, ease: "power3.in" }, 10.45);
+    const inText = (sel, at, stagger = 0.12) => tl.fromTo(sel, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out", stagger, immediateRender: false }, at);
+    const outText = (sel, at) => tl.to(sel, { opacity: 0, y: -12, duration: 0.3, ease: "power2.in" }, at);
+    const inPanel = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, at);
+    const outPanel = (sel, at) => tl.to(sel, { opacity: 0, y: 20, duration: 0.35, ease: "power2.in" }, at);
+    const zoom = (sel, origin, scale, at, duration = 0.9) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power3.inOut" }, at); };
+
+    for (const [t, v, a, b] of [["#ins-t1", "#ins-v1", 0.2, 3.95], ["#ins-t2", "#ins-v2", 4.4, 8.25], ["#ins-t3", "#ins-v3", 8.7, 12.6]]) {
+      inText(`${t} > *`, a);
+      inPanel(`${v} > *`, a + 0.15);
+      outText(`${t} > *`, b);
+      outPanel(`${v} > *`, b);
+    }
+    tl.fromTo("#ins-mini", { opacity: 0, y: -140 }, { opacity: 1, y: 0, duration: 0.7, ease: "power3.out" }, 5.4);
+    tl.to("#ins-folder .body", { backgroundColor: "#2F6C93", duration: 0.3, ease: "power2.out" }, 6.0);
+    tl.to("#ins-btn", { backgroundColor: "#3B6CF6", duration: 0.15, ease: "power2.out" }, 10.6);
+
     window.__timelines["install"] = tl;
   </script>
 </template>
