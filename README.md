@@ -36,18 +36,21 @@ These are pattern checks, not a full code review. A clean score doesn't make a g
 - **You decide:** `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin.
 
 ## Plugin features
-- Score with a verdict: *Ready to launch*, *Fix these before launch*, or *Not safe to launch yet*.
-- Filter by severity, search issues, open the script at the line, **Fix it** for quick-fixable issues (undo with Ctrl+Z).
-- Checks only when you press Check. If scripts change afterwards, a **New update** notice says which, with a Check again button. Reads unsaved editor text.
-- Loading bar, animated score and gauge, toasts that confirm each action.
-- **Why?** shows a risky vs safer code example for each issue.
-- **Ignore here** adds `-- shipshape: ignore RULE` above the line for you. **Hide** hides an issue for that script without touching code.
-- **Rules** page: turn checks on or off per place.
+- Score with a verdict: *No big risks found*, *Fix these before launch*, or *Not safe to launch yet*.
+- **Issues**, **Checks** and **Settings** tabs.
+- Filter by severity, search, open the script at the line. **Fix it** for quick-fixable issues, and **Fix all** when there are several (one undo step).
+- **Show safer code** shows a risky vs safer example for each issue. **Ignore here** adds `-- shipshape: ignore RULE` above the line. **Hide** hides an issue without touching code.
+- **Suggestions** based on your code (ProfileStore, the t library, Rojo and Selene). They never change the score.
+- A **"Shipshape can't check these"** list of things to test yourself.
+- Checks only when you press Check. If scripts change afterwards, a **New update** notice says which.
 - **New** tag on issues since the last check, plus the score change.
-- **More** menu: check selected scripts only, group by script, compact view, check while typing (off by default), export report, unhide everything.
+- Settings: check while typing (off by default), group by script, compact cards, show suggestions, show the can't-check list, show hidden issues, animations, export report, check selected scripts, unhide all, reset.
+- Checks tab: turn checks on or off per place; right-click one to see risky and safer code.
 - Bindable shortcuts: File > Advanced > Customize Shortcuts, search "Shipshape".
-- Export a text report (a temporary ModuleScript in ServerStorage that is never saved with the place).
-- Follows the Studio light or dark theme.
+- Follows the Studio light or dark theme, and adapts to narrow windows.
+
+## Is it safe?
+The plugin is plain Luau you can read. `tests/safety_check.py` runs on every push and fails if the plugin's code uses HttpService, `loadstring`, `require(id)`, InsertService, MarketplaceService, TeleportService, MessagingService or DataStoreService, or if `docs/download/Shipshape.rbxmx` isn't byte-for-byte the plugin built from `src/`. The download's SHA-256 is in `docs/download/Shipshape.rbxmx.sha256`.
 
 ## Install
 1. Download `docs/download/Shipshape.rbxmx` (or run `python3 tools/build_plugin.py`).
@@ -55,9 +58,10 @@ These are pattern checks, not a full code review. A clean score doesn't make a g
 
 ## Develop
 ```
-luau tests/run.luau            # 35 rule tests (no Studio needed)
+luau tests/run.luau            # 44 rule tests (no Studio needed)
 python3 tests/run_fixtures.py  # the website demo must match the real rules
-python3 tools/build_plugin.py  # build dist/Shipshape.rbxmx (--install copies it to Studio's plugin folder)
+python3 tests/safety_check.py  # no web requests, outside code, purchases or teleports
+python3 tools/build_plugin.py  # build dist/Shipshape.rbxmx (--install: into Studio, --publish: into docs/download)
 python3 tools/make_icons.py    # redraw brand/ icons
 ```
 Every rule needs a "fires on bad code" test and a "quiet on fixed code" test. False alarms cost more trust than missed issues.

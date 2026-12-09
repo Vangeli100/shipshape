@@ -82,7 +82,11 @@ nav ul a:hover { color: var(--white); }
 .s-tile { width: 68px; height: 56px; border-radius: 12px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 34px; transition: background .4s, color .4s; }
 .s-verdict { font-weight: 700; font-size: 16px; }
 .s-sum { color: var(--studio-dim); font-size: 12px; margin-top: 2px; min-height: 17px; }
-.s-actions { display: flex; gap: 6px; padding: 12px 14px 0; }
+.s-words { flex: 1; min-width: 0; }
+.s-check { align-self: center; padding: 8px 12px; font-size: 13px; }
+.s-tabs { display: flex; gap: 18px; padding: 8px 14px 0; border-bottom: 1px solid #34363C; font-weight: 700; font-size: 13px; color: var(--studio-dim); }
+.s-tabs span { padding: 6px 0 8px; border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.s-tabs .on { color: var(--studio-text); border-color: var(--studio-blue); }
 .s-btn { background: var(--studio-btn); color: var(--studio-text); border: 0; border-radius: 6px; font: 700 12px var(--body); padding: 6px 10px; cursor: pointer; }
 .s-btn.primary { background: var(--studio-blue); color: #fff; }
 .s-btn:hover { filter: brightness(1.15); }
@@ -110,12 +114,12 @@ nav ul a:hover { color: var(--white); }
 .s-sugg.in { opacity: 1; }
 .s-sugg .k { color: #7FA0FF; font-weight: 700; font-size: 11px; }
 .s-sugg p { color: var(--studio-dim); font-size: 12px; margin-top: 3px; }
-.s-notice { position: absolute; left: 14px; right: 14px; top: 176px; background: var(--studio-card); border: 1px solid #E6A60099; border-radius: 8px; padding: 9px 12px; display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: 12px; transform: translateY(-140%); opacity: 0; transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; z-index: 2; }
-.s-notice.show { transform: none; opacity: 1; }
+.s-notice { margin: 0 14px; max-height: 0; padding: 0 12px; overflow: hidden; background: var(--studio-card); border: 1px solid transparent; border-radius: 8px; display: flex; gap: 8px; align-items: center; font-weight: 700; font-size: 12px; opacity: 0; cursor: pointer; flex-shrink: 0; transition: max-height .35s cubic-bezier(.2,.8,.2,1), opacity .35s, margin .35s, padding .35s; }
+.s-notice.show { max-height: 48px; padding: 9px 12px; margin-top: 10px; opacity: 1; border-color: #E6A60099; }
 .s-notice .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--medium); animation: pulse 1.4s ease-in-out infinite; }
 .s-notice .go { margin-left: auto; color: var(--medium); }
 @keyframes pulse { 50% { opacity: .3; } }
-.s-toast { position: absolute; left: 14px; right: 14px; bottom: 14px; background: var(--safe); color: #fff; border-radius: 8px; padding: 9px 12px; font-weight: 700; font-size: 12px; transform: translateY(160%); transition: transform .35s cubic-bezier(.2,.8,.2,1); z-index: 3; }
+.s-toast { position: absolute; left: 14px; right: 14px; bottom: 14px; background: var(--safe); color: #fff; border-radius: 8px; padding: 9px 12px; font-weight: 700; font-size: 12px; transform: translateY(220%); transition: transform .35s cubic-bezier(.2,.8,.2,1); z-index: 3; }
 .s-toast.show { transform: none; }
 .demo-note { font-size: 13px; color: #AFC2CC; padding: 12px 2px 0; }
 .demo-note button { background: none; border: 0; color: var(--white); font: inherit; text-decoration: underline; cursor: pointer; padding: 0; }
@@ -164,6 +168,13 @@ pre .c { color: #8FA6B3; }
 .install .btn-main:hover { background: var(--hull-2); }
 .install .btn-ghost { border-color: var(--line); color: var(--ink); }
 
+.trust-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 32px 48px; }
+.trust-grid p { color: var(--dim); font-size: 16px; margin-top: 8px; }
+.trust-grid h3 { padding-left: 30px; position: relative; }
+.trust-grid h3::before { content: ""; position: absolute; left: 0; top: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--safe) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='M5 9.5l2.6 2.5L13 6.5' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/18px no-repeat; }
+.trust-links { margin-top: 36px; font-size: 16px; }
+.trust-links a { font-weight: 700; }
+
 footer { padding: 34px 0 44px; font-size: 14px; color: var(--dim); }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 
@@ -171,7 +182,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 	.hero-grid { grid-template-columns: 1fr; gap: 40px; }
 	.hero-copy { padding-bottom: 0; }
 	.studio { height: 520px; }
-	.checks, .honest-grid { grid-template-columns: 1fr; }
+	.checks, .honest-grid, .trust-grid { grid-template-columns: 1fr; }
 	.quiet, .steps { grid-template-columns: 1fr; }
 	nav ul { display: none; }
 	section { padding: 72px 0; }
@@ -189,6 +200,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 		<ul>
 			<li><a href="#checks">What it checks</a></li>
 			<li><a href="#honest">What it can't</a></li>
+			<li><a href="#safe">Is it safe?</a></li>
 			<li><a href="#install">Install</a></li>
 			<li><a href="https://github.com/AxorinDev/shipshape">GitHub</a></li>
 		</ul>
@@ -211,17 +223,14 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 				<div class="studio-bar"><b>Shipshape</b><span>▢ ✕</span></div>
 				<div class="s-head">
 					<div class="s-tile" id="tile"></div>
-					<div>
+					<div class="s-words">
 						<div class="s-verdict" id="verdict">Ready when you are</div>
 						<div class="s-sum" id="sum">Press Check game to start.</div>
 					</div>
-				</div>
-				<div class="s-actions">
-					<button class="s-btn primary" id="check">Check game</button>
-					<button class="s-btn" tabindex="-1">Rules</button>
-					<button class="s-btn" tabindex="-1">More</button>
+					<button class="s-btn primary s-check" id="check">Check game</button>
 				</div>
 				<div class="s-gauge" id="gauge"><i></i></div>
+				<div class="s-tabs"><span class="on" id="tabIssues">Issues</span><span>Checks</span><span>Settings</span></div>
 				<div class="s-notice" id="notice"><span class="dot"></span>New update: PlayerData was edited<span class="go">Check again</span></div>
 				<div class="s-list" id="list">
 					<div class="s-start">
@@ -339,6 +348,34 @@ store:SetAsync(key, defaults)</pre>
 	</div>
 </section>
 
+<section class="trust" id="safe">
+	<div class="wrap">
+		<div class="intro">
+			<h2>Safe to install, and you can check that yourself</h2>
+			<p>Plugins run inside Studio, so you should know exactly what one does before you install it. Here's what Shipshape does and doesn't do, and how to check.</p>
+		</div>
+		<div class="trust-grid">
+			<div>
+				<h3>Readable, not hidden</h3>
+				<p>The download is plain Luau source, about 2,500 lines. Open it in Studio or any text editor and read every line. Nothing is obfuscated.</p>
+			</div>
+			<div>
+				<h3>No internet, no outside code</h3>
+				<p>Shipshape never uses HttpService, <code>loadstring</code>, <code>require(id)</code>, InsertService, purchases or teleports. A test runs on every change and fails the build if any of them appear.</p>
+			</div>
+			<div>
+				<h3>Changes nothing unless you press a button</h3>
+				<p>It only reads scripts. Fix it, Fix all and Ignore here edit a script when you press them, and Ctrl+Z undoes it.</p>
+			</div>
+			<div>
+				<h3>The download matches the source</h3>
+				<p>The same test checks that the file on this site is built from the public source, byte for byte. Its SHA-256 checksum is in <a href="download/Shipshape.rbxmx.sha256">Shipshape.rbxmx.sha256</a>.</p>
+			</div>
+		</div>
+		<p class="trust-links"><a href="https://github.com/AxorinDev/shipshape/blob/main/tests/safety_check.py">Read the safety test</a> · <a href="https://github.com/AxorinDev/shipshape/actions">See it pass on every change</a></p>
+	</div>
+</section>
+
 <section class="install" id="install">
 	<div class="wrap">
 		<div class="intro">
@@ -346,7 +383,7 @@ store:SetAsync(key, defaults)</pre>
 			<p>Shipshape is a free beta while we test it with real games.</p>
 		</div>
 		<ol class="steps">
-			<li>Download <code>Shipshape.rbxmx</code><p>One file, about 70 KB. The source is on GitHub.</p></li>
+			<li>Download <code>Shipshape.rbxmx</code><p>One file, about 100 KB. The source is on GitHub.</p></li>
 			<li>Put it in your Plugins folder<p>In Studio: Plugins tab › Plugins Folder, then drop the file in.</p></li>
 			<li>Restart Studio and press Shipshape<p>It's in the Plugins tab. Press Check game when you're ready.</p></li>
 		</ol>
@@ -449,6 +486,7 @@ async function check() {
 	$("tile").style.opacity = 1;
 	$("check").textContent = "Check again";
 	$("sum").textContent = "Checked 6 scripts just now.";
+	$("tabIssues").textContent = "Issues  " + FINDINGS.length;
 	list.innerHTML = "";
 	setScore(SCORE);
 	const cards = FINDINGS.map(card);

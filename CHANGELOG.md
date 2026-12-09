@@ -1,4 +1,18 @@
 # Changelog
+## 0.5.0 (2026-12-09)
+
+Tabs, a real settings page, suggestions, and proof that the plugin is safe.
+
+- **Tabs:** Issues, Checks and Settings, with a sliding underline. Issue and check counts show on the tabs.
+- **Settings page** with switches: check again while typing, group by script, compact cards, show suggestions, show the "can't check" list, show hidden issues, animations. Plus tools: export report, check selected scripts, unhide every issue, forget this place's score, reset settings.
+- **Fix all:** when two or more issues have a 1-click fix, one button fixes them all in a single undo step.
+- **Suggestions** based on your code: ProfileStore for raw DataStore saves (or for the scripts not using it yet), the t library for remote arguments, Rojo and Selene for big projects. They never change the score.
+- **Honest about limits:** "No big risks found" instead of "Ready to launch", and a "Shipshape can't check these" list (multiplayer, phone screens, the Output, purchases).
+- **Toolbar icon** now shows in Studio.
+- Narrow windows put Check game on its own row so the verdict fits. New results open scrolled to the top.
+- **Safety check** in CI: fails if the plugin uses HttpService, loadstring, require(id), InsertService, purchases or teleports, or if the download isn't built from the source. The download ships with a SHA-256 checksum.
+- Checks tab: right-click a check to see risky and safer code.
+
 ## 0.4.0 (2026-12-08)
 
 New look, and Shipshape no longer checks on its own.
