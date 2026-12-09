@@ -1,0 +1,25 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
+    #root .line { position: absolute; left: 160px; top: 380px; font-size: 104px; font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; }
+    #root .line span { display: inline-block; margin-right: 0.24em; }
+    #hook-b { top: 330px; }
+    #hook-c { position: absolute; left: 160px; top: 600px; font-size: 52px; font-weight: 700; color: #E84D27; }
+    #hook-c span { display: inline-block; margin-right: 0.4em; }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <div id="hook-a" class="line clip" data-start="0" data-duration="2.9"><span>Your</span><span>game</span><span>works</span><span>in</span><span>Studio.</span></div>
+    <div id="hook-b" class="line clip" data-start="2.9" data-duration="3.1"><span>Then</span><span>real</span><span>players</span><span>join.</span></div>
+    <div id="hook-c" class="clip" data-start="3.6" data-duration="2.4"><span>Exploiters.</span><span>Lost</span><span>purchases.</span><span>Lost</span><span>saves.</span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const words = (sel, at, gap = 0.08) => tl.fromTo(sel, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power4.out", stagger: gap }, at);
+    tl.fromTo("#hook-a span", { opacity: 1 }, { opacity: 1, duration: 0.01 }, 0); // on screen from the first frame (thumbnail)
+    tl.to("#hook-a span", { opacity: 0, filter: "blur(8px)", duration: 0.14, stagger: 0.03, ease: "power3.in" }, 2.6);
+    words("#hook-b span", 3.0);
+    words("#hook-c span", 3.75, 0.11);
+    tl.to(["#hook-b span", "#hook-c span"], { opacity: 0, filter: "blur(8px)", duration: 0.15, stagger: 0.02, ease: "power3.in" }, 5.55);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

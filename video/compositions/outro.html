@@ -1,0 +1,26 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; font-family: Inter, sans-serif; color: #F3F6F7; }
+    #out-lock { position: absolute; left: 0; right: 0; top: 330px; display: flex; flex-direction: column; align-items: center; }
+    #out-mark { width: 150px; height: 150px; }
+    #out-name { font-size: 120px; font-weight: 900; letter-spacing: -0.04em; margin-top: 26px; }
+    #out-line { font-size: 40px; color: #AFC2CC; margin-top: 8px; }
+    #out-url { font-size: 36px; font-family: "JetBrains Mono", monospace; margin-top: 40px; color: #F3F6F7; }
+  </style>
+  <div id="root" data-composition-id="outro" data-width="1920" data-height="1080">
+    <div id="out-lock" class="clip" data-start="0" data-duration="5">
+      <img id="out-mark" src="assets/mark.svg" alt="Shipshape">
+      <div id="out-name">Shipshape</div>
+      <div id="out-line">Check your Roblox game before players do. Free beta.</div>
+      <div id="out-url">axorindev.github.io/shipshape</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#out-mark", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(1.4)" }, 0.1);
+    tl.fromTo("#out-name", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" }, 0.4);
+    tl.fromTo("#out-line", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 0.8);
+    tl.fromTo("#out-url", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, 1.2);
+    window.__timelines["outro"] = tl;
+  </script>
+</template>

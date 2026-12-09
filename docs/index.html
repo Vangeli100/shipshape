@@ -164,6 +164,7 @@ pre .c { color: #8FA6B3; }
 .steps li::before { content: counter(s); font-family: var(--display); font-weight: 800; font-size: 30px; color: var(--red); display: block; line-height: 1; margin-bottom: 8px; }
 .steps p { color: var(--dim); font-size: 15px; margin-top: 6px; }
 .install .cta { margin-top: 44px; }
+.tour { display: block; width: 100%; height: auto; border-radius: 14px; background: var(--hull); margin-bottom: 48px; box-shadow: 0 24px 60px rgba(15,42,61,.25); }
 .install .btn-main { background: var(--hull); color: var(--white); }
 .install .btn-main:hover { background: var(--hull-2); }
 .install .btn-ghost { border-color: var(--line); color: var(--ink); }
@@ -380,8 +381,12 @@ store:SetAsync(key, defaults)</pre>
 	<div class="wrap">
 		<div class="intro">
 			<h2>Install in a minute</h2>
-			<p>Shipshape is a free beta while we test it with real games.</p>
+			<p>Shipshape is a free beta while we test it with real games. The one-minute tour shows the whole thing; it has no sound.</p>
 		</div>
+		<video class="tour" controls preload="none" poster="assets/tutorial-poster.jpg" width="1920" height="1080">
+			<source src="assets/tutorial.mp4" type="video/mp4">
+			<a href="assets/tutorial.mp4">Watch the one-minute tour</a>
+		</video>
 		<ol class="steps">
 			<li>Download <code>Shipshape.rbxmx</code><p>One file, about 100 KB. The source is on GitHub.</p></li>
 			<li>Put it in your Plugins folder<p>In Studio: Plugins tab › Plugins Folder, then drop the file in.</p></li>
