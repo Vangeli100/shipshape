@@ -1,5 +1,5 @@
 # Changelog
-## 0.6.0
+## 0.6.0 (2026-12-09), first public release
 
 - **Fixes can't break your scripts.** Fix it and Fix all now show the exact lines that will change before anything is edited. A fix never changes how many lines a script has, and Shipshape won't offer a 1-click fix when the old call's return value is used (`local dt = wait()`), when a script makes its own `wait`, `spawn` or `delay`, or when the script changed since the check.
 - `spawn()` now becomes `task.defer()`, which keeps the same timing, instead of `task.spawn()`.
@@ -12,6 +12,7 @@
 - Check when this place opens (off by default).
 - "Open next issue" action: bind it to a key in File > Advanced > Customize Shortcuts to step through every issue.
 - In search, Enter opens the first match and Escape clears it.
+- Easier to read: issue notes have more contrast, and the list uses the whole panel when there's no status line.
 
 ## 0.5.0 (2026-12-09)
 

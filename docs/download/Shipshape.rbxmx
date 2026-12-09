@@ -56,7 +56,8 @@ local function palette()
 		codeText = themeColor(Enum.StudioStyleGuideColor.ScriptText),
 		border = themeColor(Enum.StudioStyleGuideColor.Border),
 		text = themeColor(Enum.StudioStyleGuideColor.MainText),
-		dim = themeColor(Enum.StudioStyleGuideColor.DimmedText),
+		-- Studio's dimmed text is faint on cards; lift it a little toward the main text so long notes stay readable.
+		dim = themeColor(Enum.StudioStyleGuideColor.DimmedText):Lerp(themeColor(Enum.StudioStyleGuideColor.MainText), 0.22),
 		button = themeColor(Enum.StudioStyleGuideColor.Button),
 		buttonText = themeColor(Enum.StudioStyleGuideColor.ButtonText),
 		accent = themeColor(Enum.StudioStyleGuideColor.DialogMainButton),
@@ -351,9 +352,10 @@ local clearSearch = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Posit
 local LIST_TOP = 200
 local PAGE_TOP = 130
 local narrow = false -- Checks and Settings start right under the tabs
+local FOOT = 32 -- room kept under the lists for the status line; shrinks to 6 when it's empty
 local function scroller(top: number)
 	return new("ScrollingFrame", {
-		Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top - 32), BackgroundTransparency = 1, BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, top), Size = UDim2.new(1, 0, 1, -top - FOOT), BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = root,
 	}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
 	     new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 12), PaddingTop = UDim.new(0, 2) }) })
@@ -402,7 +404,7 @@ local function layout()
 	PAGE_TOP = 130 + push
 	for _, v in { rulesView, settingsView } do
 		v.Position = UDim2.fromOffset(0, PAGE_TOP)
-		v.Size = UDim2.new(1, 0, 1, -PAGE_TOP - 32)
+		v.Size = UDim2.new(1, 0, 1, -PAGE_TOP - FOOT)
 	end
 	noticeClip.Position = UDim2.fromOffset(0, LIST_TOP - 2)
 end
@@ -514,10 +516,10 @@ local function setNoticeVisible(on: boolean)
 	if on then
 		noticeClip.Visible = true
 		tween(notice, SMOOTH, { Position = UDim2.new(0, 14, 0, 4) })
-		tween(list, SMOOTH, { Position = UDim2.fromOffset(0, LIST_TOP + 44), Size = UDim2.new(1, 0, 1, -LIST_TOP - 44 - 32) })
+		tween(list, SMOOTH, { Position = UDim2.fromOffset(0, LIST_TOP + 44), Size = UDim2.new(1, 0, 1, -LIST_TOP - 44 - FOOT) })
 	else
 		tween(notice, SMOOTH, { Position = UDim2.new(0, 14, 0, -46) })
-		tween(list, SMOOTH, { Position = UDim2.fromOffset(0, LIST_TOP), Size = UDim2.new(1, 0, 1, -LIST_TOP - 32) })
+		tween(list, SMOOTH, { Position = UDim2.fromOffset(0, LIST_TOP), Size = UDim2.new(1, 0, 1, -LIST_TOP - FOOT) })
 		task.delay(0.36, function()
 			if next(changed) == nil then
 				noticeClip.Visible = false
@@ -1315,7 +1317,7 @@ function render()
 	filterBar.Visible = report ~= nil and onIssues
 	search.Visible = report ~= nil and onIssues
 	list.Position = UDim2.fromOffset(0, if report then LIST_TOP else PAGE_TOP)
-	list.Size = UDim2.new(1, 0, 1, -(if report then LIST_TOP else PAGE_TOP) - 32)
+	list.Size = UDim2.new(1, 0, 1, -(if report then LIST_TOP else PAGE_TOP) - FOOT)
 	local visibleCount = 0
 	if report then
 		for _, f in report.findings do
@@ -1553,6 +1555,15 @@ function render()
 	footer.Text = foot
 	footer.Size = UDim2.new(1, if hiddenCount > 0 then -150 else -28, 0, 26)
 	showHiddenButton.Visible = hiddenCount > 0 and onIssues
+	local reserve = if foot ~= "" or hiddenCount > 0 then 32 else 6
+	if reserve ~= FOOT then
+		FOOT = reserve
+		local top = if report then LIST_TOP else PAGE_TOP
+		list.Size = UDim2.new(1, 0, 1, -top - (if noticeClip.Visible then 44 else 0) - FOOT)
+		for _, v in { rulesView, settingsView } do
+			v.Size = UDim2.new(1, 0, 1, -PAGE_TOP - FOOT)
+		end
+	end
 	showHiddenButton.TextColor3 = P.accent
 	showHiddenButton.Text = (if showHidden then "Hide " else "Show ") .. hiddenCount .. " hidden"
 end
