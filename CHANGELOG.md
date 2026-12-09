@@ -1,4 +1,20 @@
 # Changelog
+## 0.2.0 (2026-12-08, unreleased)
+- **Fewer false alarms.** Real ProfileStore scored 31 in v0.1 (7 false alarms); it now scores 100. With its header removed so library
+  detection can't help, it still scores 94, thanks to the new code understanding:
+  - strings and comments are ignored (a lexer, not just comment stripping)
+  - method definitions (`function Profile:SetAsync()`) and calls to a script's own same-named methods aren't treated as DataStore calls
+  - `pcall` around a whole function body, and named functions called through `pcall`/`retry`, count as wrapped
+  - trusted libraries are skipped; a session-locking library counts as handling BindToClose
+  - D3 only counts real saves (Set/Update/IncrementAsync), not any `...Async` call
+- New rules: P2 (`while true do` with no wait), P3 (`Instance.new` parent arg), S4 also flags `getfenv`/`setfenv`.
+- D1 and P1 report once per script with a count.
+- Ignore comments: `-- shipshape: ignore [rules]`, `-- shipshape: ignore-file`.
+- Plugin rebuilt: Studio theme support, verdict, severity filters, search, Fix it (undoable), Hide in this script, auto-check, export report, skipped/ignored footer.
+- `tools/build_plugin.py` builds the .rbxmx directly (no copy-paste into Studio). `tools/make_icons.py` draws the icon.
+- Website in `docs/` with a live demo backed by `tests/fixtures` (checked by `tests/run_fixtures.py`).
+- 35 rule tests + fixture test. **Not yet re-run inside Studio** (Studio was closed when v0.2 was built).
+
 ## 0.1.0 (2026-12-08, unreleased)
 - 12 rules across security (S1–S5), monetization (M1–M3), data (D1–D3) and code health (P1). Score out of 100.
 - Dock widget: score, summary, clickable findings that open the script at the line.

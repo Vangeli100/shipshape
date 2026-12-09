@@ -1,30 +1,72 @@
---!strict
+--!nonstrict
 --[[
 	Shipshape: pre-launch check for Roblox games (Studio plugin entry point).
 	Layout inside the plugin:  Shipshape (Folder) > Main (Script, this file) + Rules (ModuleScript)
-	Read-only: Shipshape never edits, deletes or uploads your scripts.
+
+	Shipshape only reads your scripts. It changes one only when you press "Fix it"
+	(undoable with Ctrl+Z), and "Export" adds a report script you can delete.
 ]]
-local plugin: Plugin = plugin
 local Rules = require(script.Parent.Rules)
 
-local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack" }
-local COLORS = {
-	high = Color3.fromRGB(200, 56, 46),
-	medium = Color3.fromRGB(214, 150, 0),
-	low = Color3.fromRGB(110, 118, 129),
-	ink = Color3.fromRGB(31, 35, 40),
-	paper = Color3.fromRGB(247, 248, 250),
-	safe = Color3.fromRGB(18, 124, 110),
-}
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local Selection = game:GetService("Selection")
 
+local ICON = "" -- set to the uploaded icon's rbxassetid once published
+local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack", "Lighting", "SoundService" }
+
+-- Brand colours (work on both Studio themes)
+local BRAND = {
+	high = Color3.fromRGB(232, 77, 39), -- international orange
+	medium = Color3.fromRGB(230, 166, 0), -- signal yellow
+	low = Color3.fromRGB(120, 138, 146), -- slate
+	safe = Color3.fromRGB(26, 150, 118), -- sea green
+}
+local SEVERITY_LABEL = { high = "High", medium = "Medium", low = "Low" }
+
+local FONT = Font.new("rbxasset://fonts/families/BuilderSans.json")
+local FONT_BOLD = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+local FONT_BLACK = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.ExtraBold)
+local FONT_CODE = Font.new("rbxasset://fonts/families/RobotoMono.json")
+
+-- Theme -----------------------------------------------------------------------
+local function themeColor(c: Enum.StudioStyleGuideColor, mod: Enum.StudioStyleGuideModifier?): Color3
+	return settings().Studio.Theme:GetColor(c, mod or Enum.StudioStyleGuideModifier.Default)
+end
+local function palette()
+	return {
+		bg = themeColor(Enum.StudioStyleGuideColor.MainBackground),
+		card = themeColor(Enum.StudioStyleGuideColor.InputFieldBackground),
+		cardHover = themeColor(Enum.StudioStyleGuideColor.Item, Enum.StudioStyleGuideModifier.Hover),
+		border = themeColor(Enum.StudioStyleGuideColor.Border),
+		text = themeColor(Enum.StudioStyleGuideColor.MainText),
+		dim = themeColor(Enum.StudioStyleGuideColor.DimmedText),
+		button = themeColor(Enum.StudioStyleGuideColor.Button),
+		buttonText = themeColor(Enum.StudioStyleGuideColor.ButtonText),
+		accent = themeColor(Enum.StudioStyleGuideColor.DialogMainButton),
+		accentText = themeColor(Enum.StudioStyleGuideColor.DialogMainButtonText),
+	}
+end
+local P = palette()
+
+-- Settings (saved per user) -----------------------------------------------------
+local hidden: { [string]: boolean } = plugin:GetSetting("hidden") or {}
+local autoCheck: boolean = plugin:GetSetting("autoCheck") ~= false
+local function hideKey(f): string
+	return f.rule .. "|" .. f.path
+end
+
+-- Plugin chrome ------------------------------------------------------------------
 local toolbar = plugin:CreateToolbar("Shipshape")
-local button = toolbar:CreateButton("Shipshape", "Check this game before you launch", "", "Check game")
+local button = toolbar:CreateButton("Shipshape", "Check this game before you launch", ICON, "Check game")
 button.ClickableWhenViewportHidden = true
 
 local widget = plugin:CreateDockWidgetPluginGui("ShipshapeWidget",
-	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 360, 520, 300, 300))
+	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 380, 560, 300, 320))
 widget.Title = "Shipshape"
+widget.Name = "Shipshape"
 
+-- Collecting scripts -------------------------------------------------------------
 local function kindOf(s: LuaSourceContainer): string
 	if s:IsA("LocalScript") then
 		return "client"
@@ -36,20 +78,44 @@ end
 
 local instancesByPath: { [string]: LuaSourceContainer } = {}
 
-local function collect(): { Rules.Script }
+local function sourceOf(inst: LuaSourceContainer): string?
+	-- Prefer the live editor text, so unsaved edits are checked too.
+	local doc = ScriptEditorService:FindScriptDocument(inst)
+	if doc then
+		local ok, text = pcall(function()
+			return doc:GetText()
+		end)
+		if ok then
+			return text
+		end
+	end
+	local ok, src = pcall(function()
+		return (inst :: any).Source
+	end)
+	return if ok and type(src) == "string" then src else nil
+end
+
+local function collect(onProgress: (number) -> ())
 	table.clear(instancesByPath)
 	local out = {}
 	for _, name in SCAN_ROOTS do
-		local root = game:FindFirstChild(name) or game:GetService(name)
+		local ok, root = pcall(function()
+			return game:GetService(name)
+		end)
+		if not ok or not root then
+			continue
+		end
 		for _, d in root:GetDescendants() do
 			if d:IsA("LuaSourceContainer") then
-				local ok, src = pcall(function()
-					return (d :: any).Source
-				end)
-				if ok and type(src) == "string" then
+				local src = sourceOf(d)
+				if src then
 					local path = d:GetFullName()
 					instancesByPath[path] = d
 					table.insert(out, { path = path, kind = kindOf(d), source = src })
+					if #out % 60 == 0 then
+						onProgress(#out)
+						task.wait() -- keep Studio responsive in big games
+					end
 				end
 			end
 		end
@@ -57,103 +123,223 @@ local function collect(): { Rules.Script }
 	return out
 end
 
--- UI ------------------------------------------------------------------------
-local root = Instance.new("Frame")
-root.Size = UDim2.fromScale(1, 1)
-root.BackgroundColor3 = COLORS.paper
-root.BorderSizePixel = 0
-root.Parent = widget
+-- UI helpers ---------------------------------------------------------------------
+local themed: { () -> () } = {} -- functions that repaint on theme change
 
-local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 96)
-header.BackgroundTransparency = 1
-header.Parent = root
-
-local scoreLabel = Instance.new("TextLabel")
-scoreLabel.Size = UDim2.new(0, 110, 1, 0)
-scoreLabel.Position = UDim2.fromOffset(12, 0)
-scoreLabel.BackgroundTransparency = 1
-scoreLabel.Font = Enum.Font.GothamBlack
-scoreLabel.TextSize = 48
-scoreLabel.TextColor3 = COLORS.ink
-scoreLabel.Text = "–"
-scoreLabel.Parent = header
-
-local summary = Instance.new("TextLabel")
-summary.Size = UDim2.new(1, -140, 0, 46)
-summary.Position = UDim2.fromOffset(128, 8)
-summary.BackgroundTransparency = 1
-summary.Font = Enum.Font.Gotham
-summary.TextSize = 14
-summary.TextWrapped = true
-summary.TextXAlignment = Enum.TextXAlignment.Left
-summary.TextColor3 = COLORS.ink
-summary.Text = "Check your game for exploitable remotes, broken purchases and unsafe saves."
-summary.Parent = header
-
-local scanButton = Instance.new("TextButton")
-scanButton.Size = UDim2.fromOffset(140, 30)
-scanButton.Position = UDim2.fromOffset(128, 58)
-scanButton.BackgroundColor3 = COLORS.ink
-scanButton.TextColor3 = Color3.new(1, 1, 1)
-scanButton.Font = Enum.Font.GothamBold
-scanButton.TextSize = 14
-scanButton.Text = "Check game"
-scanButton.Parent = header
-Instance.new("UICorner", scanButton).CornerRadius = UDim.new(0, 6)
-
-local list = Instance.new("ScrollingFrame")
-list.Size = UDim2.new(1, 0, 1, -100)
-list.Position = UDim2.fromOffset(0, 100)
-list.BackgroundTransparency = 1
-list.BorderSizePixel = 0
-list.ScrollBarThickness = 6
-list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-list.CanvasSize = UDim2.new()
-list.Parent = root
-local layout = Instance.new("UIListLayout")
-layout.Padding = UDim.new(0, 6)
-layout.SortOrder = Enum.SortOrder.LayoutOrder
-layout.Parent = list
-local pad = Instance.new("UIPadding")
-pad.PaddingLeft, pad.PaddingRight, pad.PaddingBottom = UDim.new(0, 10), UDim.new(0, 10), UDim.new(0, 10)
-pad.Parent = list
-
-local function row(i: number, f: Rules.Finding)
-	local b = Instance.new("TextButton")
-	b.LayoutOrder = i
-	b.AutoButtonColor = true
-	b.Size = UDim2.new(1, 0, 0, 0)
-	b.AutomaticSize = Enum.AutomaticSize.Y
-	b.BackgroundColor3 = Color3.new(1, 1, 1)
-	b.Text = ""
-	b.Parent = list
-	Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-	local stroke = Instance.new("UIStroke", b)
-	stroke.Color = COLORS[f.severity]
-	stroke.Thickness = 1.5
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	local inner = Instance.new("UIPadding", b)
-	inner.PaddingTop, inner.PaddingBottom, inner.PaddingLeft, inner.PaddingRight = UDim.new(0, 8), UDim.new(0, 8), UDim.new(0, 10), UDim.new(0, 10)
-	local stack = Instance.new("UIListLayout", b)
-	stack.Padding = UDim.new(0, 3)
-	stack.SortOrder = Enum.SortOrder.LayoutOrder
-
-	local function text(order: number, str: string, font: Enum.Font, size: number, color: Color3)
-		local t = Instance.new("TextLabel")
-		t.LayoutOrder = order
-		t.BackgroundTransparency = 1
-		t.Size = UDim2.new(1, 0, 0, 0)
-		t.AutomaticSize = Enum.AutomaticSize.Y
-		t.TextWrapped = true
-		t.TextXAlignment = Enum.TextXAlignment.Left
-		t.Font, t.TextSize, t.TextColor3, t.Text = font, size, color, str
-		t.Parent = b
+local function new(class: string, props: { [string]: any }, children: { Instance }?): any
+	local inst = Instance.new(class)
+	for k, v in props do
+		if k ~= "Parent" then
+			(inst :: any)[k] = v
+		end
 	end
-	text(1, string.upper(f.severity:sub(1, 1)) .. f.severity:sub(2) .. " · " .. f.rule, Enum.Font.GothamBold, 12, COLORS[f.severity])
-	text(2, f.title, Enum.Font.GothamBold, 14, COLORS.ink)
-	text(3, f.path .. (if f.line then ":" .. f.line else ""), Enum.Font.Code, 12, COLORS.low)
-	text(4, f.fix, Enum.Font.Gotham, 13, COLORS.ink)
+	for _, c in children or {} do
+		c.Parent = inst
+	end
+	if props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+local function corner(r: number)
+	return new("UICorner", { CornerRadius = UDim.new(0, r) })
+end
+
+local function label(props)
+	props.BackgroundTransparency = 1
+	props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
+	props.TextWrapped = if props.TextWrapped == nil then true else props.TextWrapped
+	props.FontFace = props.FontFace or FONT
+	return new("TextLabel", props)
+end
+
+local function pillButton(text: string, primary: boolean, parent: Instance)
+	local b = new("TextButton", {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 28),
+		FontFace = FONT_BOLD,
+		TextSize = 14,
+		Text = text,
+		AutoButtonColor = true,
+		Parent = parent,
+	}, { corner(6), new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
+	local function paint()
+		b.BackgroundColor3 = if primary then P.accent else P.button
+		b.TextColor3 = if primary then P.accentText else P.buttonText
+	end
+	paint()
+	table.insert(themed, paint)
+	return b
+end
+
+-- Layout -------------------------------------------------------------------------
+local root = new("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Parent = widget })
+table.insert(themed, function()
+	root.BackgroundColor3 = P.bg
+end)
+
+local header = new("Frame", { Size = UDim2.new(1, 0, 0, 118), BackgroundTransparency = 1, Parent = root },
+	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 12) }) })
+
+local scoreLabel = label({ Size = UDim2.fromOffset(96, 58), FontFace = FONT_BLACK, TextSize = 54, Text = "–", TextXAlignment = Enum.TextXAlignment.Left, Parent = header })
+local verdict = label({ Position = UDim2.fromOffset(100, 4), Size = UDim2.new(1, -100, 0, 22), FontFace = FONT_BOLD, TextSize = 18, Text = "Ready when you are", Parent = header })
+local summary = label({ Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -100, 0, 34), TextSize = 13, TextYAlignment = Enum.TextYAlignment.Top,
+	Text = "Finds exploitable remotes, broken purchases and unsafe saves before players do.", Parent = header })
+
+local actions = new("Frame", { Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Parent = header },
+	{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+local scanButton = pillButton("Check game", true, actions)
+local autoButton = pillButton("", false, actions)
+local exportButton = pillButton("Export", false, actions)
+
+-- Filters + search
+local filterBar = new("Frame", { Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Parent = root },
+	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
+	  new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center }) })
+
+local search = new("TextBox", {
+	Position = UDim2.fromOffset(14, 154), Size = UDim2.new(1, -28, 0, 28), FontFace = FONT, TextSize = 14, Text = "",
+	PlaceholderText = "Search issues or scripts…", ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, Parent = root,
+}, { corner(6), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }), new("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+table.insert(themed, function()
+	search.BackgroundColor3 = P.card
+	search.TextColor3 = P.text
+	search.PlaceholderColor3 = P.dim;
+	(search:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = P.border
+end)
+
+local list = new("ScrollingFrame", {
+	Position = UDim2.fromOffset(0, 190), Size = UDim2.new(1, 0, 1, -224), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = root,
+}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+     new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 12) }) })
+
+local footer = label({ Position = UDim2.new(0, 14, 1, -30), Size = UDim2.new(1, -28, 0, 26), TextSize = 12, TextWrapped = false,
+	TextTruncate = Enum.TextTruncate.AtEnd, Text = "", Parent = root })
+local showHiddenButton = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 1, -30), Size = UDim2.fromOffset(0, 26),
+	AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, FontFace = FONT_BOLD, TextSize = 12, Text = "", Parent = root })
+
+-- State ------------------------------------------------------------------------------
+local report = nil
+local filter = "all"
+local showHidden = false
+local busy = false
+local lastChecked = 0
+local filterChips: { [string]: TextButton } = {}
+
+local VERDICTS = {
+	{ min = 85, text = "Ready to launch", color = BRAND.safe },
+	{ min = 60, text = "Fix these before launch", color = BRAND.medium },
+	{ min = 0, text = "Not safe to launch yet", color = BRAND.high },
+}
+
+local render -- forward declaration
+local run
+
+local function chip(id: string, order: number)
+	local c = new("TextButton", { LayoutOrder = order, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24), FontFace = FONT_BOLD,
+		TextSize = 12, AutoButtonColor = true, Text = "", Parent = filterBar },
+		{ corner(12), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }) })
+	c.Activated:Connect(function()
+		filter = id
+		render()
+	end)
+	filterChips[id] = c
+end
+chip("all", 1)
+chip("high", 2)
+chip("medium", 3)
+chip("low", 4)
+
+local function visible(f): boolean
+	if hidden[hideKey(f)] and not showHidden then
+		return false
+	end
+	if filter ~= "all" and f.severity ~= filter then
+		return false
+	end
+	local q = search.Text:lower()
+	if q ~= "" then
+		local hay = (f.title .. " " .. f.path .. " " .. f.rule .. " " .. f.fix):lower()
+		if not hay:find(q, 1, true) then
+			return false
+		end
+	end
+	return true
+end
+
+local function applyFix(f)
+	local inst = instancesByPath[f.path]
+	if not inst or not f.fixable then
+		return
+	end
+	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: " .. f.fixable)
+	local ok, err = pcall(function()
+		ScriptEditorService:UpdateSourceAsync(inst, function(old)
+			return Rules.quickFix(old, f.fixable) or old
+		end)
+	end)
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	end
+	if not ok then
+		warn("[Shipshape] Couldn't fix " .. f.path .. ": " .. tostring(err))
+	end
+	run()
+end
+
+local function card(i: number, f)
+	local isHidden = hidden[hideKey(f)] == true
+	local b = new("TextButton", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "",
+		AutoButtonColor = false, BackgroundColor3 = P.card, Parent = list }, { corner(8) })
+	b.MouseEnter:Connect(function()
+		b.BackgroundColor3 = P.cardHover
+	end)
+	b.MouseLeave:Connect(function()
+		b.BackgroundColor3 = P.card
+	end)
+	-- severity bar
+	new("Frame", { Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = BRAND[f.severity], BorderSizePixel = 0, Parent = b }, { corner(2) })
+	local body = new("Frame", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, Parent = b },
+		{ new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+		  new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }) })
+	local short = f.path:match("([^%.]+)$") or f.path
+	label({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_BOLD, TextSize = 12,
+		TextColor3 = BRAND[f.severity], Text = SEVERITY_LABEL[f.severity] .. "  ·  " .. f.rule .. (if isHidden then "  ·  hidden" else ""), Parent = body })
+	label({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_BOLD, TextSize = 15,
+		TextColor3 = P.text, Text = f.title, Parent = body })
+	label({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_CODE, TextSize = 12,
+		TextColor3 = P.dim, Text = short .. (if f.line then "  line " .. f.line else ""), Parent = body })
+	label({ LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextSize = 13,
+		TextColor3 = P.dim, Text = f.fix, Parent = body })
+
+	local row = new("Frame", { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Parent = body },
+		{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local open = pillButton("Open", false, row)
+	open.Size = UDim2.fromOffset(0, 24)
+	open.Activated:Connect(function()
+		local inst = instancesByPath[f.path]
+		if inst then
+			plugin:OpenScript(inst, f.line or 1)
+			Selection:Set({ inst })
+		end
+	end)
+	if f.fixable then
+		local fix = pillButton("Fix it", true, row)
+		fix.Size = UDim2.fromOffset(0, 24)
+		fix.Activated:Connect(function()
+			applyFix(f)
+		end)
+	end
+	local hide = pillButton(if isHidden then "Unhide" else "Hide in this script", false, row)
+	hide.Size = UDim2.fromOffset(0, 24)
+	hide.Activated:Connect(function()
+		hidden[hideKey(f)] = if isHidden then nil else true
+		plugin:SetSetting("hidden", hidden)
+		render()
+	end)
 
 	b.Activated:Connect(function()
 		local inst = instancesByPath[f.path]
@@ -163,31 +349,194 @@ local function row(i: number, f: Rules.Finding)
 	end)
 end
 
-local function run()
+local function ago(): string
+	local s = os.clock() - lastChecked
+	if s < 5 then
+		return "just now"
+	elseif s < 60 then
+		return math.floor(s) .. "s ago"
+	end
+	return math.floor(s / 60) .. "m ago"
+end
+
+function render()
+	P = palette()
+	for _, f in themed do
+		f()
+	end
+	autoButton.Text = if autoCheck then "Auto-check: on" else "Auto-check: off"
 	for _, c in list:GetChildren() do
 		if c:IsA("GuiObject") then
 			c:Destroy()
 		end
 	end
-	scanButton.Text = "Checking…"
-	local report = Rules.scan(collect())
-	scoreLabel.Text = tostring(report.score)
-	scoreLabel.TextColor3 = if report.score >= 85 then COLORS.safe elseif report.score >= 60 then COLORS.medium else COLORS.high
-	summary.Text = string.format("%d scripts checked. %d high, %d medium, %d low. Click an issue to open the script.",
-		report.scanned, report.counts.high, report.counts.medium, report.counts.low)
-	if #report.findings == 0 then
-		summary.Text = string.format("%d scripts checked. No issues found by Shipshape's rules. Still playtest with friends before launch.", report.scanned)
+	local counts = { all = 0, high = 0, medium = 0, low = 0 }
+	local hiddenCount = 0
+	if report then
+		for _, f in report.findings do
+			if hidden[hideKey(f)] then
+				hiddenCount += 1
+				if not showHidden then
+					continue
+				end
+			end
+			counts.all += 1
+			counts[f.severity] += 1
+		end
 	end
+	for id, c in filterChips do
+		local active = filter == id
+		local name = if id == "all" then "All" else SEVERITY_LABEL[id]
+		c.Text = name .. "  " .. counts[id]
+		c.BackgroundColor3 = if active then (if id == "all" then P.accent else BRAND[id]) else P.button
+		c.TextColor3 = if active then Color3.new(1, 1, 1) else P.buttonText
+	end
+	if not report then
+		scoreLabel.TextColor3 = P.dim
+		verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
+		return
+	end
+
+	-- score: count only what's visible to the user (hidden issues don't lower it)
+	local penalty, lowPenalty = 0, 0
+	for _, f in report.findings do
+		if not hidden[hideKey(f)] then
+			if f.severity == "low" then
+				lowPenalty = math.min(lowPenalty + 2, 10)
+			else
+				penalty += if f.severity == "high" then 15 else 6
+			end
+		end
+	end
+	local score = math.max(0, 100 - penalty - lowPenalty)
+	scoreLabel.Text = tostring(score)
+	for _, v in VERDICTS do
+		if score >= v.min then
+			scoreLabel.TextColor3 = v.color
+			verdict.Text = v.text
+			break
+		end
+	end
+	verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
+	summary.Text = if counts.all == 0
+		then ("%d scripts checked %s. No issues found. Still playtest with friends before launch."):format(report.scanned, ago())
+		else ("%d scripts checked %s. Click an issue to jump to the line."):format(report.scanned, ago())
+
+	local shown = 0
 	for i, f in report.findings do
-		row(i, f)
+		if visible(f) then
+			shown += 1
+			card(i, f)
+		end
 	end
-	scanButton.Text = "Check again"
+	if shown == 0 and counts.all > 0 then
+		label({ Size = UDim2.new(1, 0, 0, 40), TextSize = 13, TextColor3 = P.dim, Text = "Nothing matches this filter.", Parent = list })
+	end
+
+	local bits = {}
+	for _, s in report.skipped do
+		table.insert(bits, (s.path:match("([^%.]+)$") or s.path) .. " (" .. s.reason:gsub("^Trusted library: ", "trusted ") .. ")")
+	end
+	local foot = if #bits > 0 then "Skipped: " .. table.concat(bits, ", ") else ""
+	if report.ignored > 0 then
+		foot ..= (if foot ~= "" then "  ·  " else "") .. report.ignored .. " ignored by comments"
+	end
+	footer.Text = foot
+	footer.Size = UDim2.new(1, if hiddenCount > 0 then -150 else -28, 0, 26)
+	showHiddenButton.Visible = hiddenCount > 0
+	showHiddenButton.TextColor3 = P.accent
+	showHiddenButton.Text = (if showHidden then "Hide " else "Show ") .. hiddenCount .. " hidden"
 end
 
+function run()
+	if busy then
+		return
+	end
+	busy = true
+	scanButton.Text = "Checking…"
+	local scripts = collect(function(n)
+		scanButton.Text = ("Checking… %d"):format(n)
+	end)
+	report = Rules.scan(scripts)
+	lastChecked = os.clock()
+	scanButton.Text = "Check again"
+	busy = false
+	render()
+end
+
+local function exportReport()
+	if not report then
+		run()
+	end
+	local lines = { ("Shipshape %s report: score %s, %d scripts"):format(Rules.VERSION, scoreLabel.Text, report.scanned), "" }
+	for _, f in report.findings do
+		if not hidden[hideKey(f)] then
+			table.insert(lines, ("[%s %s] %s:%s  %s"):format(SEVERITY_LABEL[f.severity], f.rule, f.path, tostring(f.line or "-"), f.title))
+			table.insert(lines, "    " .. f.fix)
+		end
+	end
+	local body = table.concat(lines, "\n"):gsub("%]%]", "] ]")
+	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: export report")
+	local old = game:GetService("ServerStorage"):FindFirstChild("ShipshapeReport")
+	if old then
+		old:Destroy()
+	end
+	local s = Instance.new("ModuleScript")
+	s.Name = "ShipshapeReport"
+	s.Archivable = false -- never saved with the place
+	s.Source = "--[[\n" .. body .. "\n]]\nreturn nil\n"
+	s.Parent = game:GetService("ServerStorage")
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+	end
+	plugin:OpenScript(s)
+end
+
+-- Wiring -----------------------------------------------------------------------------
 scanButton.Activated:Connect(run)
+exportButton.Activated:Connect(exportReport)
+autoButton.Activated:Connect(function()
+	autoCheck = not autoCheck
+	plugin:SetSetting("autoCheck", autoCheck)
+	render()
+end)
+showHiddenButton.Activated:Connect(function()
+	showHidden = not showHidden
+	render()
+end)
+search:GetPropertyChangedSignal("Text"):Connect(function()
+	if report then
+		render()
+	end
+end)
+settings().Studio.ThemeChanged:Connect(render)
+
+-- Auto-check: re-run 1.5 s after you stop typing, while the window is open
+local pending = 0
+ScriptEditorService.TextDocumentDidChange:Connect(function()
+	if not (autoCheck and widget.Enabled and report) then
+		return
+	end
+	pending += 1
+	local mine = pending
+	task.delay(1.5, function()
+		if mine == pending then
+			run()
+		end
+	end)
+end)
+
 button.Click:Connect(function()
 	widget.Enabled = not widget.Enabled
-	if widget.Enabled and scoreLabel.Text == "–" then
+end)
+widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+	button:SetActive(widget.Enabled)
+	if widget.Enabled and not report then
 		run()
 	end
 end)
+
+render()
+if widget.Enabled then
+	run()
+end

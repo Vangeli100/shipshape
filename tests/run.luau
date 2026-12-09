@@ -188,6 +188,112 @@ test("D3: a mention of BindToClose in a string doesn't count as a call", functio
 	expectRule(r, "D3")
 end)
 
+test("v0.2: calls inside strings and comments are ignored", function()
+	local r = scan("server", [==[
+error(`Should you be calling :SetAsync() instead?`)
+local s = "store:GetAsync(key)" -- store:UpdateAsync(key)
+--[[ store:SetAsync(k, v) ]]
+]==])
+	expectNo(r, "D2")
+	expectNo(r, "D1")
+end)
+
+test("v0.2: method definitions aren't calls", function()
+	expectNo(scan("server", "function Profile:SetAsync()\n\treturn 1\nend"), "D2")
+end)
+
+test("v0.2: pcall around a whole function body counts as wrapped", function()
+	expectNo(scan("server", [[
+local ok, data = pcall(function()
+	local key = "Player_" .. id
+	local x = 1
+	local y = 2
+	return store:GetAsync(key)
+end)]]), "D2")
+end)
+
+test("v0.2: named function called through pcall/retry counts as wrapped", function()
+	expectNo(scan("server", [[
+local function load(key)
+	local a = 1
+	local b = 2
+	local c = 3
+	return store:GetAsync(key)
+end
+local ok, data = pcall(load, "k")]]), "D2")
+	expectNo(scan("server", [[
+function Data.save(key, value)
+	local a = 1
+	local b = 2
+	local c = 3
+	store:UpdateAsync(key, function() return value end)
+end
+retryAsync(Data.save, "k", 1)]]), "D2")
+end)
+
+test("v0.2: ignore comments", function()
+	local r = scan("server", "-- shipshape: ignore D2\nlocal v = store:GetAsync(k)")
+	expectNo(r, "D2")
+	assert(r.ignored == 1, "ignored count")
+	expectRule(scan("server", "-- shipshape: ignore D1\nlocal v = store:GetAsync(k)"), "D2")
+	local whole = scan("server", "--shipshape: ignore-file\nloadstring(x)()")
+	assert(#whole.findings == 0 and #whole.skipped == 1, "ignore-file")
+end)
+
+test("v0.2: trusted libraries are skipped, code that uses them isn't", function()
+	local lib = scan("module", "--[[\nMAD STUDIO (by loleris)\n-[ProfileStore]-\n]]\nlocal x = store:GetAsync(k)")
+	assert(#lib.findings == 0 and lib.skipped[1].reason:find("ProfileStore"), "ProfileStore skipped")
+	expectRule(scan("server", "local ProfileStore = require(x)\nlocal v = store:GetAsync(k)"), "D2")
+end)
+
+test("v0.2: SetAsync reported once per script with a count", function()
+	local r = scan("server", "pcall(function() s:SetAsync(1, 2) end)\npcall(function() s:SetAsync(3, 4) end)")
+	assert(rulesIn(r).D1 == 1 and r.findings[1].title:find("2 times"), "one grouped D1")
+end)
+
+test("P2: while true without a wait freezes the game", function()
+	expectRule(scan("server", "while true do\n\tpart.CFrame *= CFrame.Angles(0, 0.1, 0)\nend"), "P2")
+	expectNo(scan("server", "while true do\n\ttask.wait(1)\nend"), "P2")
+	expectNo(scan("server", "while true do\n\tif done then break end\nend"), "P2")
+	expectNo(scan("server", "while running do\n\tx += 1\nend"), "P2")
+end)
+
+test("P3: Instance.new with parent argument", function()
+	expectRule(scan("server", 'local p = Instance.new("Part", workspace)'), "P3")
+	expectNo(scan("server", 'local p = Instance.new("Part")'), "P3")
+end)
+
+test("S4: getfenv is flagged", function()
+	expectRule(scan("server", "local env = getfenv(0)"), "S4")
+end)
+
+test("quickFix: wait() becomes task.wait() only in real code", function()
+	local src = 'wait(1)\nprint("wait(2)") -- wait(3)\ntask.wait(4)\nfoo:wait(5)\nlocal x = wait (6)'
+	local out = Rules.quickFix(src, "task.wait")
+	assert(out == 'task.wait(1)\nprint("wait(2)") -- wait(3)\ntask.wait(4)\nfoo:wait(5)\nlocal x = task.wait (6)', tostring(out))
+	assert(Rules.quickFix("task.wait(1)", "task.wait") == nil, "nothing to fix")
+	expectNo(scan("server", out :: string), "P1")
+end)
+
+test("views keep byte length so lines line up", function()
+	local src = 'local a = "x\\"y" -- c\n--[==[ long\ncomment ]==]\nlocal b = [[s\ns]]'
+	local code, text = Rules.views(src)
+	assert(#code == #src and #text == #src, "same length")
+	assert(select(2, code:gsub("\n", "")) == select(2, src:gsub("\n", "")), "same lines")
+end)
+
+test("v0.2: calls to a script's own GetAsync method aren't DataStore calls", function()
+	expectNo(scan("module", "function Store:GetAsync(k)\n\treturn cache[k]\nend\nlocal v = self.store:GetAsync(1)"), "D2")
+end)
+
+test("D3: a game with ProfileStore handles shutdown saves", function()
+	local r = Rules.scan({
+		{ path = "PS", kind = "module", source = "--[[ MAD STUDIO ProfileStore ]]\nreturn {}" },
+		{ path = "Data", kind = "server", source = "Players.PlayerRemoving:Connect(function(p) pcall(function() s:UpdateAsync(p.UserId, f) end) end)" },
+	})
+	expectNo(r, "D3")
+end)
+
 test("findings sorted high before medium before low", function()
 	local r = scan("server", "wait(1)\nstore:SetAsync(k, v)")
 	local order = { high = 1, medium = 2, low = 3 }

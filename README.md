@@ -1,36 +1,58 @@
-# Shipshape: pre-launch check for Roblox games
+<p align="center"><img src="brand/icon-256.png" width="96" alt="Shipshape logo: a ship's load line"></p>
 
-A Studio plugin. Click **Check game** and Shipshape reads every script in your place, gives a score out of 100, and lists issues
-you can click to jump straight to the line. It never edits, deletes or uploads anything.
+# Shipshape
 
-## What it checks (v0.1)
-Purchase rules follow Roblox's own receipt-audit guidance (the `rbx-process-receipt-misuse` Studio skill).
+**Check your Roblox game before you launch.** A Roblox Studio plugin that finds exploitable remotes, broken
+developer-product purchases and unsafe DataStore saves. You get a score out of 100, and clicking an issue opens the script at that line.
 
+Website: `docs/` (served by GitHub Pages) · Download: `docs/download/Shipshape.rbxmx`
+
+## What it checks (v0.2)
 | Rule | Severity | Finds |
 |---|---|---|
-| S1 | medium | RemoteEvent handlers that use client arguments without `typeof` checks |
-| S2 | high | Handlers that write a client-sent value into a `.Value` (e.g. `Coins.Value += amount`) |
-| S3 | medium | Server calling `InvokeClient` (a client can hang the server) |
-| S4 | high | `loadstring` or `require(<asset id>)`, the usual backdoor patterns |
-| S5 | medium | LocalScripts changing leaderstats (won't save or replicate) |
-| M1 | high / medium | Purchases granted from `PromptProductPurchaseFinished` (Store-tab buyers get nothing), or products sold with no `ProcessReceipt` |
-| M2 | medium | `ProcessReceipt` that never tracks `PurchaseId` (double grants) |
-| M3 | medium | `ProcessReceipt` set in more than one script (only one works) |
-| M4 | high | `Players.LocalPlayer` used inside a server `ProcessReceipt` (always nil) |
-| D1 | medium | `SetAsync` on player data (recommends UpdateAsync / ProfileStore) |
-| D2 | high | DataStore calls with no `pcall` / retry wrapper nearby |
-| D3 | medium | Saving on PlayerRemoving without `BindToClose` |
-| P1 | low | Deprecated `wait`/`spawn`/`delay` (capped at -10 total) |
+| S1 | medium | Remote handlers that use client arguments without `typeof` checks |
+| S2 | high | Remotes that let the client choose how much it gets (`Coins.Value += amount`) |
+| S3 | medium | The server calling `InvokeClient` |
+| S4 | high / medium | Backdoor patterns: `loadstring`, `require(<asset id>)`, `getfenv`/`setfenv` |
+| S5 | medium | LocalScripts changing leaderstats |
+| M1 | high / medium | Purchases granted from `PromptProductPurchaseFinished`, or products sold with no `ProcessReceipt` |
+| M2 | medium | `ProcessReceipt` that never tracks `PurchaseId` |
+| M3 | medium | `ProcessReceipt` set in more than one script |
+| M4 | high | `LocalPlayer` used inside a server `ProcessReceipt` |
+| D1 | medium | `SetAsync` that can overwrite newer data (one finding per script, with a count) |
+| D2 | high | DataStore calls with no `pcall` or retry |
+| D3 | medium | Saving on `PlayerRemoving` with no `BindToClose` |
+| P1 | low | Old `wait`/`spawn`/`delay`. **One-click fix** to `task.*` |
+| P2 | high | `while true do` loops that never wait |
+| P3 | low | `Instance.new(class, parent)` |
 
-Score: 100, minus 15 per high, 6 per medium, and up to 10 for low issues.
-These are pattern checks, not a full code review. A clean score doesn't mean a game is exploit-proof.
+Purchase rules follow Roblox's own receipt-audit guidance. Score: 100, minus 15 per high, 6 per medium, and up to 10 for low.
+These are pattern checks, not a full code review. A clean score doesn't make a game exploit-proof.
 
-## Build the plugin in Studio
-1. In any place, create a Folder `Shipshape` in ServerStorage.
-2. Inside it, add a **Script** named `Main` (paste `src/Main.server.luau`) and a **ModuleScript** named `Rules` (paste `src/Rules.luau`).
-3. Right-click the folder › **Save as Local Plugin…** The Shipshape button appears in the Plugins tab.
-4. To sell: right-click › **Publish as Plugin…**, then set the USD price in the Creator Store (needs the parent's seller onboarding, A001).
+### Quiet on good code
+- **Trusted libraries are skipped:** ProfileStore, ProfileService, DataStore2, Suphi's DataStore Module, Lapis and Promise. A game that includes a session-locking library counts as handling shutdown saves.
+- **Understands code, not just text:** strings and comments never trigger rules, and method *definitions* like `function Profile:SetAsync()` aren't calls.
+- **Sees wrappers:** a call inside `pcall(function() … end)`, or inside a function that's called through `pcall`/`retry` anywhere in the script, counts as wrapped.
+- **You decide:** `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin.
+
+## Plugin features
+- Score with a verdict: *Ready to launch*, *Fix these before launch*, or *Not safe to launch yet*.
+- Filter by severity, search issues, open the script at the line, **Fix it** for quick-fixable issues (undo with Ctrl+Z).
+- Auto-check: re-checks 1.5 s after you stop typing. Reads unsaved editor text.
+- Export a text report (a temporary ModuleScript in ServerStorage that is never saved with the place).
+- Follows the Studio light or dark theme.
+
+## Install
+1. Download `docs/download/Shipshape.rbxmx` (or run `python3 tools/build_plugin.py`).
+2. In Studio, open **Plugins → Plugins Folder** and move the file there. Shipshape appears in the Plugins tab.
 
 ## Develop
-`make test` runs 18 rule tests in the `luau` CLI (no Studio needed). Every new rule needs a "fires on bad code" and a
-"quiet on fixed code" test. False alarms cost more trust than missed issues.
+```
+luau tests/run.luau            # 35 rule tests (no Studio needed)
+python3 tests/run_fixtures.py  # the website demo must match the real rules
+python3 tools/build_plugin.py  # build dist/Shipshape.rbxmx (--install copies it to Studio's plugin folder)
+python3 tools/make_icons.py    # redraw brand/ icons
+```
+Every rule needs a "fires on bad code" test and a "quiet on fixed code" test. False alarms cost more trust than missed issues.
+
+Made by Socket Studio. Not affiliated with Roblox Corporation.

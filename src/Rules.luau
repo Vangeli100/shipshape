@@ -1,46 +1,299 @@
---!strict
+--!nonstrict
 --[[
-	Shipshape rules: pure functions over script source text. No Roblox APIs, so they can be tested anywhere.
+	Shipshape rules v0.2: pure functions over script source text. No Roblox APIs, so they run anywhere.
 
 	A script is { path: string, kind: "server" | "client" | "module", source: string }.
-	A rule returns findings { rule, severity, line?, title, fix }.
 	Heuristics favour precision over recall: a false alarm costs the developer's trust.
+
+	Source views (all the same byte length as the original, so positions line up):
+	  raw   the source as written
+	  code  comments AND string contents blanked to spaces: for finding calls and syntax
+	  text  comments blanked, strings kept: for names that may sit in strings (e.g. "leaderstats")
 ]]
 
 export type Script = { path: string, kind: string, source: string }
-export type Finding = { rule: string, severity: string, path: string, line: number?, title: string, fix: string }
+export type Finding = {
+	rule: string,
+	severity: string,
+	path: string,
+	line: number?,
+	title: string,
+	fix: string,
+	fixable: string?, -- id of an automatic fix Rules.quickFix can apply
+}
+export type Report = {
+	score: number,
+	findings: { Finding },
+	counts: { [string]: number },
+	scanned: number,
+	skipped: { { path: string, reason: string } },
+	ignored: number,
+}
 
 local Rules = {}
+Rules.VERSION = "0.2.0"
 
--- Remove comments (keeping line numbers) so commented-out code doesn't trigger rules.
-local function strip(src: string): string
-	-- block comments: keep their newlines so line numbers stay right
-	src = src:gsub("%-%-%[(=*)%[(.-)%]%1%]", function(_, body)
-		local _, n = body:gsub("\n", "")
-		return string.rep("\n", n)
-	end)
-	-- line comments
-	src = src:gsub("%-%-[^\n]*", "")
-	return src
+-- Lexing ---------------------------------------------------------------------
+
+local function blank(s: string): string
+	return (s:gsub("[^\n]", " "))
 end
-Rules.stripComments = strip
 
-local function lines(src: string): { string }
-	local out = {}
-	for l in (src .. "\n"):gmatch("([^\n]*)\n") do
-		table.insert(out, l)
+-- Returns the long-bracket level at `i` ("[==[" -> 2) or nil.
+local function longOpen(src: string, i: number): number?
+	local eq = src:match("^%[(=*)%[", i)
+	return if eq then #eq else nil
+end
+
+-- One pass over the source; returns (code, text) views of identical length.
+local function views(src: string): (string, string)
+	local code, text = {}, {}
+	local i, n = 1, #src
+	local runStart = 1
+	local function flush(to: number)
+		if to >= runStart then
+			local s = src:sub(runStart, to)
+			table.insert(code, s)
+			table.insert(text, s)
+		end
 	end
-	return out
+	while i <= n do
+		local c = src:sub(i, i)
+		if c == "-" and src:sub(i + 1, i + 1) == "-" then
+			flush(i - 1)
+			local level = longOpen(src, i + 2)
+			local stop: number
+			if level then
+				local close = "]" .. string.rep("=", level) .. "]"
+				local _, e = src:find(close, i + 4 + level, true)
+				stop = e or n
+			else
+				stop = (src:find("\n", i, true) or (n + 1)) - 1
+			end
+			local b = blank(src:sub(i, stop))
+			table.insert(code, b)
+			table.insert(text, b)
+			i = stop + 1
+			runStart = i
+		elseif c == '"' or c == "'" or c == "`" then
+			flush(i - 1)
+			local j = i + 1
+			while j <= n do
+				local d = src:sub(j, j)
+				if d == "\\" then
+					j += 2
+				elseif d == c then
+					break
+				elseif d == "\n" and c ~= "`" then
+					break -- unfinished string: stop at end of line
+				else
+					j += 1
+				end
+			end
+			j = math.min(j, n)
+			local s = src:sub(i, j)
+			table.insert(code, c .. blank(s:sub(2, -2)) .. (if #s > 1 then s:sub(-1) else ""))
+			table.insert(text, s)
+			i = j + 1
+			runStart = i
+		elseif c == "[" and longOpen(src, i) then
+			local level = longOpen(src, i) :: number
+			flush(i - 1)
+			local close = "]" .. string.rep("=", level) .. "]"
+			local _, e = src:find(close, i + 2 + level, true)
+			local stop = e or n
+			local s = src:sub(i, stop)
+			table.insert(code, blank(s))
+			table.insert(text, s)
+			i = stop + 1
+			runStart = i
+		else
+			i += 1
+		end
+	end
+	flush(n)
+	return table.concat(code), table.concat(text)
+end
+Rules.views = views
+
+-- Kept for compatibility with v0.1 callers.
+function Rules.stripComments(src: string): string
+	local _, text = views(src)
+	return text
 end
 
-local function lineOf(src: string, pos: number): number
-	local _, n = src:sub(1, pos):gsub("\n", "")
-	return n + 1
+local function lineStarts(src: string): { number }
+	local starts = { 1 }
+	for p in src:gmatch("()\n") do
+		table.insert(starts, p + 1)
+	end
+	return starts
+end
+
+local function lineAt(starts: { number }, pos: number): number
+	local lo, hi = 1, #starts
+	while lo < hi do
+		local mid = (lo + hi + 1) // 2
+		if starts[mid] <= pos then
+			lo = mid
+		else
+			hi = mid - 1
+		end
+	end
+	return lo
+end
+
+local function lineText(src: string, starts: { number }, l: number): string
+	local a = starts[l]
+	if not a then
+		return ""
+	end
+	local b = (starts[l + 1] or (#src + 2)) - 2
+	return src:sub(a, b)
 end
 
 local function esc(s: string): string
 	return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
 end
+
+-- Block structure: for every `function`, the line it starts on and its name (if any),
+-- plus the span of every `while ... do ... end` loop.
+type Block = { kind: string, pos: number, line: number, name: string?, cond: string? }
+type Structure = { functionsAt: (pos: number) -> { Block }, whiles: { { cond: string, body: string, line: number } } }
+
+local OPEN = { ["function"] = true, ["do"] = true, ["if"] = true, ["repeat"] = true }
+local CLOSE = { ["end"] = true, ["until"] = true }
+
+local function structure(code: string, starts: { number }): Structure
+	local stack: { Block } = {}
+	local fnSpans: { { a: number, b: number, block: Block } } = {}
+	local whiles = {}
+	local pendingWhile: { pos: number, line: number }? = nil
+	for pos, word in code:gmatch("()([%a_][%w_]*)") do
+		local prev = if pos > 1 then code:sub(pos - 1, pos - 1) else ""
+		if prev == "." or prev == ":" or prev:match("[%w_]") then
+			continue
+		end
+		if word == "while" then
+			pendingWhile = { pos = pos, line = lineAt(starts, pos) }
+		elseif word == "for" then
+			pendingWhile = nil
+		elseif OPEN[word] then
+			local b: Block = { kind = word :: string, pos = pos, line = lineAt(starts, pos) }
+			if word == "function" then
+				local full = code:match("^function%s+([%w_%.:]+)", pos)
+				if full then
+					b.name = full:match("([%w_]+)$")
+				else
+					local before = code:sub(math.max(1, pos - 80), pos - 1)
+					b.name = before:match("([%w_]+)%s*=%s*$")
+				end
+			elseif word == "do" and pendingWhile then
+				b.kind = "while"
+				b.cond = code:sub(pendingWhile.pos + 5, pos - 1):match("^%s*(.-)%s*$")
+				b.line = pendingWhile.line
+				pendingWhile = nil
+			end
+			table.insert(stack, b)
+		elseif CLOSE[word] then
+			local b = table.remove(stack)
+			if b and b.kind == "function" then
+				table.insert(fnSpans, { a = b.pos, b = pos, block = b })
+			elseif b and b.kind == "while" then
+				table.insert(whiles, { cond = b.cond or "", body = code:sub(b.pos + 2, pos - 1), line = b.line })
+			end
+		end
+	end
+	local function functionsAt(p: number): { Block }
+		local out = {}
+		for _, s in fnSpans do
+			if s.a < p and p < s.b then
+				table.insert(out, s.block)
+			end
+		end
+		return out
+	end
+	return { functionsAt = functionsAt, whiles = whiles }
+end
+
+-- Libraries we trust: they handle their own DataStore errors, retries and session locks.
+local LIBRARIES = {
+	{ name = "ProfileStore", match = { "MAD STUDIO", "ProfileStore" } },
+	{ name = "ProfileService", match = { "MAD STUDIO", "ProfileService" } },
+	{ name = "DataStore2", match = { "DataStore2", "kampfkarren" } },
+	{ name = "Suphi's DataStore Module", match = { "Suphi", "DataStore" } },
+	{ name = "Lapis", match = { "Lapis", "session" } },
+	{ name = "Promise", match = { "evaera", "Promise" } },
+}
+
+local function detectLibrary(raw: string): string?
+	local head = raw:sub(1, 4000):lower()
+	for _, lib in LIBRARIES do
+		local all = true
+		for _, m in lib.match do
+			if not head:find(m:lower(), 1, true) then
+				all = false
+				break
+			end
+		end
+		if all then
+			return lib.name
+		end
+	end
+	return nil
+end
+
+-- `-- shipshape: ignore` (all rules) or `-- shipshape: ignore D1, D2` on the line or the line above.
+-- `-- shipshape: ignore-file` anywhere skips the whole script.
+local function ignoreMap(raw: string): ({ [number]: any }, boolean)
+	local map = {}
+	local whole = false
+	local l = 0
+	for line in (raw .. "\n"):gmatch("([^\n]*)\n") do
+		l += 1
+		local lower = line:lower()
+		if lower:find("shipshape:%s*ignore%-file") then
+			whole = true
+		elseif lower:find("shipshape:%s*ignore") then
+			local list = line:match("[Ss]hipshape:%s*[Ii]gnore%s+([%w%s,]+)")
+			if list and list:match("%u%d") then
+				local set = {}
+				for r in list:gmatch("(%u%d)") do
+					set[r] = true
+				end
+				map[l] = set
+			else
+				map[l] = true
+			end
+		end
+	end
+	return map, whole
+end
+
+local function isIgnored(map: { [number]: any }, f: Finding): boolean
+	if not f.line then
+		return false
+	end
+	local l = f.line :: number
+	for _, at in { l, l - 1 } do
+		local m = map[at]
+		if m == true or (type(m) == "table" and m[f.rule]) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Context passed to each rule ---------------------------------------------------
+type Ctx = {
+	s: Script,
+	code: string,
+	lowerCode: string,
+	text: string,
+	starts: { number },
+	struct: Structure,
+	line: (pos: number) -> number,
+}
 
 local function finding(rule: string, sev: string, s: Script, line: number?, title: string, fix: string): Finding
 	return { rule = rule, severity = sev, path = s.path, line = line, title = title, fix = fix }
@@ -55,225 +308,295 @@ local function writesRaw(body: string, arg: string): boolean
 			if not a then
 				break
 			end
-			local before = rhs:sub(1, a - 1):match("(%S)%s*$")
-			local after = rhs:sub(b + 1):match("^%s*(%S)")
+			local a1, b1 = a :: number, b :: number
+			local before = rhs:sub(1, a1 - 1):match("(%S)%s*$")
+			local after = rhs:sub(b1 + 1):match("^%s*(%S)")
 			if not (before == "[" and after == "]") then
 				return true
 			end
-			init = b + 1
+			init = b1 + 1
 		end
 	end
 	return false
 end
 
--- Find `X.OnServerEvent:Connect(function(player, a, b)` handlers. Returns {line, params, bodyStart}.
-local function serverHandlers(src: string)
+local perScript: { (Ctx) -> { Finding } } = {}
+
+-- S1/S2: remote handlers that trust client arguments
+table.insert(perScript, function(c: Ctx): { Finding }
+	if c.s.kind == "client" then
+		return {}
+	end
 	local out = {}
 	local init = 1
 	while true do
-		local s, e, params = src:find("OnServerEvent%s*:%s*Connect%s*%(%s*function%s*%(([^%)]*)%)", init)
-		if not s then
+		local a, e, params = c.code:find("OnServerEvent%s*:%s*Connect%s*%(%s*function%s*%(([^%)]*)%)", init)
+		if not a then
 			break
 		end
+		init = e + 1
 		local names = {}
 		for p in params:gmatch("[%a_][%w_]*") do
 			table.insert(names, p)
 		end
-		table.insert(out, { line = lineOf(src, s), params = names, bodyStart = e + 1 })
-		init = e + 1
-	end
-	return out
-end
-
--- Per-script rules ------------------------------------------------------------
-local perScript: { (Script, string) -> { Finding } } = {}
-
--- S1/S2: remote handlers that trust client arguments
-table.insert(perScript, function(s, src)
-	if s.kind == "client" then
-		return {}
-	end
-	local out = {}
-	for _, h in serverHandlers(src) do
-		local args = { table.unpack(h.params, 2) }
+		local args = { table.unpack(names, 2) }
 		if #args == 0 then
 			continue
 		end
-		local body = src:sub(h.bodyStart, h.bodyStart + 3000)
+		local line = c.line(a)
+		local body = c.code:sub(e + 1, e + 3000)
 		local checked = false
-		for _, a in args do
-			if body:find("typeof%s*%(%s*" .. esc(a) .. "%f[^%w_]") or body:find("type%s*%(%s*" .. esc(a) .. "%f[^%w_]") then
+		for _, arg in args do
+			local ea = esc(arg)
+			if body:find("typeof%s*%(%s*" .. ea .. "%f[^%w_]") or body:find("type%s*%(%s*" .. ea .. "%f[^%w_]") or body:find("t%.[%w_]+%s*%(%s*" .. ea .. "%f[^%w_]") then
 				checked = true
 			end
-			if writesRaw(body, a) then
-				table.insert(out, finding("S2", "high", s, h.line,
-					"Remote handler writes a client-sent value (" .. a .. ") straight into a .Value",
-					"Never let the client say how much it gets. Compute the amount on the server and only accept *what* the player wants (e.g. an item id), then check it."))
+			if writesRaw(body, arg) then
+				table.insert(out, finding("S2", "high", c.s, line,
+					"Remote handler puts a client-sent value (" .. arg .. ") straight into a .Value",
+					"Exploiters can send any number. Only accept *what* the player wants (like an item id), look up the amount on the server, and check it."))
 			end
 		end
 		if not checked then
-			table.insert(out, finding("S1", "medium", s, h.line,
+			table.insert(out, finding("S1", "medium", c.s, line,
 				"Remote handler uses client arguments without type checks",
-				"Exploiters can send any value. Check each argument with typeof() and range checks before using it."))
+				"Exploiters can send any value. Check each argument with typeof() (and ranges) before using it."))
 		end
 	end
 	return out
 end)
 
 -- S3: InvokeClient from the server
-table.insert(perScript, function(s, src)
-	local p = src:find(":%s*InvokeClient%s*%(")
-	if p and s.kind ~= "client" then
-		return { finding("S3", "medium", s, lineOf(src, p), "Server calls InvokeClient",
-			"A client can never answer and hang this server thread, or error it. Use a RemoteEvent and wait with a timeout instead.") }
+table.insert(perScript, function(c: Ctx): { Finding }
+	local p = c.code:find(":%s*InvokeClient%s*%(")
+	if p and c.s.kind ~= "client" then
+		return { finding("S3", "medium", c.s, c.line(p), "Server calls InvokeClient",
+			"A client can never answer and hang this server thread, or make it error. Use a RemoteEvent and wait with a timeout instead.") }
 	end
 	return {}
 end)
 
--- S4: loadstring / require(assetId): classic backdoor patterns
-table.insert(perScript, function(s, src)
+-- S4: loadstring / require(assetId) / getfenv: classic backdoor patterns
+table.insert(perScript, function(c: Ctx): { Finding }
 	local out = {}
-	local p = src:find("%f[%w_]loadstring%s*%(")
+	local p = c.code:find("%f[%w_]loadstring%s*%(")
 	if p then
-		table.insert(out, finding("S4", "high", s, lineOf(src, p), "Script uses loadstring",
+		table.insert(out, finding("S4", "high", c.s, c.line(p), "Script uses loadstring",
 			"loadstring runs any code it is given. Remove it. If it came from a free model, the model may contain a backdoor."))
 	end
-	local q = src:find("%f[%w_]require%s*%(%s*%d+%s*%)")
+	local q = c.code:find("%f[%w_]require%s*%(%s*%d+%s*%)")
 	if q then
-		table.insert(out, finding("S4", "high", s, lineOf(src, q), "Script requires a module by asset id",
+		table.insert(out, finding("S4", "high", c.s, c.line(q), "Script requires a module by asset id",
 			"require(<number>) downloads code you can't see. That's how most backdoors work. Copy trusted modules into your game instead."))
+	end
+	local g = c.code:find("%f[%w_]getfenv%s*%(") or c.code:find("%f[%w_]setfenv%s*%(")
+	if g then
+		table.insert(out, finding("S4", "medium", c.s, c.line(g), "Script uses getfenv/setfenv",
+			"These are rare in normal games and common in hidden backdoors from free models. Check where this script came from."))
 	end
 	return out
 end)
 
 -- S5: client changing leaderstats
-table.insert(perScript, function(s, src)
-	if s.kind ~= "client" then
+table.insert(perScript, function(c: Ctx): { Finding }
+	if c.s.kind ~= "client" then
 		return {}
 	end
-	local p = src:find("leaderstats")
-	if p and src:find("%.Value%s*[%+%-]?=[^=]") then
-		return { finding("S5", "medium", s, lineOf(src, p), "LocalScript changes leaderstats",
-			"Changes made on the client are not saved and other players don't see them. Ask the server with a RemoteEvent.") }
+	local p = c.text:find("leaderstats")
+	if p and c.code:find("%.Value%s*[%+%-]?=[^=]") then
+		return { finding("S5", "medium", c.s, c.line(p), "LocalScript changes leaderstats",
+			"Changes made on the client aren't saved and other players don't see them. Ask the server with a RemoteEvent.") }
 	end
 	return {}
 end)
 
--- M2: ProcessReceipt without PurchaseId tracking
-table.insert(perScript, function(s, src)
-	local p = src:find("ProcessReceipt%s*=")
-	if p and not src:find("PurchaseId") then
-		return { finding("M2", "medium", s, lineOf(src, p), "ProcessReceipt doesn't track PurchaseId",
-			"Roblox can call ProcessReceipt more than once for the same purchase. Save receipt.PurchaseId with the player's data and skip ids you've already granted (ProfileStore + a purchase history works well).") }
+-- M2/M4: ProcessReceipt quality
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	local p = c.code:find("ProcessReceipt%s*=[^=]")
+	if not p then
+		return out
 	end
-	return {}
-end)
-
--- M4: Players.LocalPlayer inside a server-side ProcessReceipt (always nil there)
-table.insert(perScript, function(s, src)
-	if s.kind == "client" then
-		return {}
+	if not c.text:find("PurchaseId") then
+		table.insert(out, finding("M2", "medium", c.s, c.line(p), "ProcessReceipt doesn't track PurchaseId",
+			"Roblox can call ProcessReceipt more than once for the same purchase. Save receipt.PurchaseId with the player's data and skip ids you've already granted."))
 	end
-	local p = src:find("ProcessReceipt%s*=")
-	local q = p and src:find("LocalPlayer", p)
-	if q then
-		return { finding("M4", "high", s, lineOf(src, q), "ProcessReceipt uses LocalPlayer on the server",
-			"LocalPlayer is always nil on the server, so the grant fails. Use Players:GetPlayerByUserId(receipt.PlayerId) and return NotProcessedYet if the player or their data isn't ready.") }
+	if c.s.kind ~= "client" then
+		local q = c.code:find("LocalPlayer", p, true)
+		if q then
+			table.insert(out, finding("M4", "high", c.s, c.line(q), "ProcessReceipt uses LocalPlayer on the server",
+				"LocalPlayer is always nil on the server, so the grant fails. Use Players:GetPlayerByUserId(receipt.PlayerId) and return NotProcessedYet if the player isn't ready."))
+		end
 	end
-	return {}
+	return out
 end)
 
 -- D1/D2: DataStore safety
 local NET_CALLS = { "GetAsync", "SetAsync", "UpdateAsync", "IncrementAsync", "RemoveAsync" }
-table.insert(perScript, function(s, src)
-	if s.kind == "client" then
+local WRAP_WORDS = { "pcall", "retry", "promise", "safecall", "trycall" }
+
+local function mentionsWrap(s: string): boolean
+	local l = s:lower()
+	for _, w in WRAP_WORDS do
+		if l:find(w, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function isWrapped(c: Ctx, pos: number): boolean
+	local line = c.line(pos)
+	for l = math.max(1, line - 3), line do
+		if mentionsWrap(lineText(c.code, c.starts, l)) then
+			return true
+		end
+	end
+	for _, fn in c.struct.functionsAt(pos) do
+		-- `pcall(function() ... end)` or a retry helper wrapping this function
+		if mentionsWrap(c.code:sub(c.starts[fn.line], fn.pos)) then
+			return true
+		end
+		-- a named function that is itself called through pcall/retry somewhere in the script
+		if fn.name then
+			local n = esc(fn.name:lower())
+			for _, w in WRAP_WORDS do
+				if c.lowerCode:find(w .. "[%w_]*%s*%(%s*[%w_%.:]*" .. n .. "%f[^%w_]") then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+table.insert(perScript, function(c: Ctx): { Finding }
+	if c.s.kind == "client" then
 		return {}
 	end
 	local out = {}
-	local ls = lines(src)
-	local unwrapped = 0
-	for i, l in ls do
-		for _, call in NET_CALLS do
-			if l:find(":%s*" .. call .. "%s*%(") then
-				local wrapped = false
-				for j = math.max(1, i - 3), i do
-					local l2 = ls[j]:lower()
-					if l2:find("pcall") or l2:find("retry") or l2:find("promise") then -- xpcall, retry helpers, Promise libs
-						wrapped = true
-					end
+	local unwrapped, sets, firstSet = 0, 0, nil :: number?
+	for _, call in NET_CALLS do
+		-- A script that defines its own `GetAsync` (a wrapper class) calls that, not Roblox's DataStore.
+		local ownMethod = c.code:find("function%s+[%w_%.]+[:%.]" .. call .. "%s*%(") or c.code:find("%f[%w_]" .. call .. "%s*=%s*function")
+		for pos in c.code:gmatch("():%s*" .. call .. "%s*%(") do
+			if ownMethod and call ~= "SetAsync" then
+				continue
+			end
+			local lineStart = c.starts[c.line(pos)]
+			if c.code:sub(lineStart, (pos :: any) - 1):find("function%s+[%w_%.]*$") then
+				continue -- a method *definition* like `function Profile:SetAsync()`
+			end
+			if not isWrapped(c, pos) then
+				unwrapped += 1
+				if unwrapped <= 3 then
+					table.insert(out, finding("D2", "high", c.s, c.line(pos), call .. " isn't wrapped in pcall",
+						"DataStore calls fail sometimes. Without pcall the script errors and the player's data may never load or save. Wrap it in pcall and retry."))
 				end
-				if not wrapped then
-					unwrapped += 1
-					if unwrapped <= 3 then
-						table.insert(out, finding("D2", "high", s, i, call .. " is not wrapped in pcall",
-							"DataStore calls fail sometimes. Without pcall the script errors and the player's data may never load or save. Wrap it in pcall and retry."))
-					end
-				end
-				if call == "SetAsync" then
-					table.insert(out, finding("D1", "medium", s, i, "SetAsync overwrites player data blindly",
-						"If two servers save the same player, the older data can win. Use UpdateAsync, or a session-locking module like ProfileStore."))
-				end
+			end
+			if call == "SetAsync" then
+				sets += 1
+				firstSet = firstSet or c.line(pos)
+			end
+		end
+	end
+	if sets > 0 then
+		table.insert(out, finding("D1", "medium", c.s, firstSet,
+			if sets == 1 then "SetAsync can overwrite newer data" else ("SetAsync used %d times: it can overwrite newer data"):format(sets),
+			"If two servers save the same player, the older data can win. Use UpdateAsync, or a session-locking module like ProfileStore."))
+	end
+	return out
+end)
+
+-- P1: deprecated globals (quick-fixable)
+local function deprecatedCalls(code: string, starts: { number }, name: string): { number }
+	local out = {}
+	for pos in code:gmatch("()%f[%w_]" .. name .. "%s*%(") do
+		local prev = if pos > 1 then code:sub(pos - 1, pos - 1) else ""
+		local lineStart = starts[lineAt(starts, pos)]
+		if prev ~= "." and prev ~= ":" and not code:sub(lineStart, (pos :: any)):find("function%s+[%w_%.]*$") then
+			table.insert(out, pos)
+		end
+	end
+	return out
+end
+
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	for _, name in { "wait", "spawn", "delay" } do
+		local calls = deprecatedCalls(c.code, c.starts, name)
+		if #calls > 0 then
+			local f = finding("P1", "low", c.s, c.line(calls[1]),
+				if #calls == 1 then "Old " .. name .. "() instead of task." .. name .. "()" else ("Old %s() used %d times"):format(name, #calls),
+				"task." .. name .. "() is more accurate and isn't throttled. Shipshape can fix this for you.")
+			f.fixable = "task." .. name
+			table.insert(out, f)
+		end
+	end
+	return out
+end)
+
+-- P2: `while true do` loop that never yields: freezes the server or the player's game
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	for _, w in c.struct.whiles do
+		if w.cond == "true" or w.cond == "1" then
+			local b = w.body:lower()
+			local yields = b:find("wait") or b:find("yield") or b:find("async") or b:find("invoke")
+			local exits = b:find("%f[%w_]break%f[^%w_]") or b:find("%f[%w_]return%f[^%w_]") or b:find("%f[%w_]error%s*%(")
+			if not (yields or exits) then
+				table.insert(out, finding("P2", "high", c.s, w.line, "`while true do` loop never waits",
+					"This loop runs forever without pausing and freezes the game. Add task.wait() inside it, or use RunService.Heartbeat."))
 			end
 		end
 	end
 	return out
 end)
 
--- P1: deprecated globals
-table.insert(perScript, function(s, src)
-	local out = {}
-	for _, name in { "wait", "spawn", "delay" } do
-		local init = 1
-		while true do
-			local a, b = src:find("%f[%w_]" .. name .. "%s*%(", init)
-			if not a then
-				break
-			end
-			local prev = a > 1 and src:sub(a - 1, a - 1) or ""
-			if prev ~= "." and prev ~= ":" then
-				table.insert(out, finding("P1", "low", s, lineOf(src, a), "Deprecated " .. name .. "()",
-					"Use task." .. name .. "() instead. It's more accurate and won't be throttled."))
-				break -- one per name per script is enough
-			end
-			init = b + 1
-		end
+-- P3: Instance.new with a parent argument
+table.insert(perScript, function(c: Ctx): { Finding }
+	local p = c.text:find("Instance%.new%s*%(%s*[\"'][%w_]+[\"']%s*,%s*[^%)%s]")
+	if p then
+		return { finding("P3", "low", c.s, c.line(p), "Instance.new(class, parent) sets the parent too early",
+			"Setting Parent first makes Roblox replicate every later property change. Create it, set its properties, then set Parent last.") }
 	end
-	return out
+	return {}
 end)
 
 -- Project-wide rules ---------------------------------------------------------
-local function projectRules(scripts: { Script }, srcs: { string }): { Finding }
+local function projectRules(ctxs: { Ctx }, sessionLibrary: boolean): { Finding }
 	local out = {}
-	local receiptScripts, prompts, removing, bindClose = {}, nil :: Script?, nil :: Script?, false
-	local finishedGrant: Script? = nil
-	for i, s in scripts do
-		local src = srcs[i]
-		if src:find("ProcessReceipt%s*=") then
-			table.insert(receiptScripts, s)
+	local receipts: { Script } = {}
+	local prompts: Script?, removing: Script?, finishedGrant: Script? = nil, nil, nil
+	local bindClose = sessionLibrary -- ProfileStore & co. save on shutdown themselves
+	for _, c in ctxs do
+		if c.code:find("ProcessReceipt%s*=[^=]") then
+			table.insert(receipts, c.s)
 		end
-		if s.kind ~= "client" and not finishedGrant and src:find("PromptProductPurchaseFinished%s*:%s*Connect") then
-			finishedGrant = s
+		if c.s.kind ~= "client" and not finishedGrant and c.code:find("PromptProductPurchaseFinished%s*:%s*Connect") then
+			finishedGrant = c.s
 		end
-		if not prompts and src:find("PromptProductPurchase%s*%(") then
-			prompts = s
+		if not prompts and c.code:find("PromptProductPurchase%s*%(") then
+			prompts = c.s
 		end
-		if s.kind ~= "client" and src:find("PlayerRemoving") and src:find("Async%s*%(") then
-			removing = s
+		local saves = c.code:find(":%s*SetAsync%s*%(") or c.code:find(":%s*UpdateAsync%s*%(") or c.code:find(":%s*IncrementAsync%s*%(")
+		if c.s.kind ~= "client" and not removing and c.code:find("PlayerRemoving") and saves then
+			removing = c.s
 		end
-		if src:find("BindToClose%s*%(") then -- a real call, not a mention in a string
+		if c.code:find("BindToClose%s*%(") then
 			bindClose = true
 		end
 	end
-	if #receiptScripts == 0 and finishedGrant then
-		table.insert(out, finding("M1", "high", finishedGrant :: Script, nil, "Purchases are granted from PromptProductPurchaseFinished, not ProcessReceipt",
+	if #receipts == 0 and finishedGrant then
+		table.insert(out, finding("M1", "high", finishedGrant :: Script, nil, "Purchases are granted from PromptProductPurchaseFinished",
 			"That event only fires for players in your game, so people who buy from the Store tab never get their item. Grant in MarketplaceService.ProcessReceipt and return PurchaseGranted only after the grant is saved."))
-	elseif #receiptScripts == 0 and prompts then
+	elseif #receipts == 0 and prompts then
 		table.insert(out, finding("M1", "medium", prompts :: Script, nil, "Developer products are sold but nothing sets ProcessReceipt",
 			"Roblox auto-approves the purchase, so players pay but nothing is granted. If these aren't donations, grant items in one ProcessReceipt callback."))
 	end
-	if #receiptScripts > 1 then
-		for _, s in receiptScripts do
-			table.insert(out, finding("M3", "medium", s, nil, "ProcessReceipt is set in " .. #receiptScripts .. " scripts",
+	if #receipts > 1 then
+		for _, s in receipts do
+			table.insert(out, finding("M3", "medium", s, nil, "ProcessReceipt is set in " .. #receipts .. " scripts",
 				"Only the last one assigned works, so the others' products are never granted. Handle every product in one callback."))
 		end
 	end
@@ -285,27 +608,64 @@ local function projectRules(scripts: { Script }, srcs: { string }): { Finding }
 end
 
 local WEIGHT = { high = 15, medium = 6, low = 2 }
-
-export type Report = { score: number, findings: { Finding }, counts: { [string]: number }, scanned: number }
+local ORDER = { high = 1, medium = 2, low = 3 }
 
 function Rules.scan(scripts: { Script }): Report
 	local findings: { Finding } = {}
-	local srcs = {}
-	for i, s in scripts do
-		srcs[i] = strip(s.source)
+	local skipped = {}
+	local ignored = 0
+	local ctxs: { Ctx } = {}
+	local ignoreMaps = {}
+	local sessionLibrary = false
+	for _, s in scripts do
+		local lib = detectLibrary(s.source)
+		if lib and lib ~= "Promise" then
+			sessionLibrary = true
+		end
+		local map, whole = ignoreMap(s.source)
+		if lib then
+			table.insert(skipped, { path = s.path, reason = "Trusted library: " .. lib })
+			continue
+		elseif whole then
+			table.insert(skipped, { path = s.path, reason = "shipshape: ignore-file" })
+			continue
+		end
+		local code, text = views(s.source)
+		local starts = lineStarts(s.source)
+		table.insert(ctxs, {
+			s = s,
+			code = code,
+			lowerCode = code:lower(),
+			text = text,
+			starts = starts,
+			struct = structure(code, starts),
+			line = function(pos: number): number
+				return lineAt(starts, pos)
+			end,
+		})
+		ignoreMaps[s.path] = map
+	end
+	local function add(f: Finding)
+		local map = ignoreMaps[f.path]
+		if map and isIgnored(map, f) then
+			ignored += 1
+		else
+			table.insert(findings, f)
+		end
+	end
+	for _, c in ctxs do
 		for _, rule in perScript do
-			for _, f in rule(s, srcs[i]) do
-				table.insert(findings, f)
+			for _, f in rule(c) do
+				add(f)
 			end
 		end
 	end
-	for _, f in projectRules(scripts, srcs) do
-		table.insert(findings, f)
+	for _, f in projectRules(ctxs, sessionLibrary) do
+		add(f)
 	end
-	local order = { high = 1, medium = 2, low = 3 }
 	table.sort(findings, function(a, b)
-		if order[a.severity] ~= order[b.severity] then
-			return order[a.severity] < order[b.severity]
+		if ORDER[a.severity] ~= ORDER[b.severity] then
+			return ORDER[a.severity] < ORDER[b.severity]
 		end
 		if a.path ~= b.path then
 			return a.path < b.path
@@ -322,7 +682,36 @@ function Rules.scan(scripts: { Script }): Report
 			penalty += WEIGHT[f.severity]
 		end
 	end
-	return { score = math.max(0, 100 - penalty - lowPenalty), findings = findings, counts = counts, scanned = #scripts }
+	return {
+		score = math.max(0, 100 - penalty - lowPenalty),
+		findings = findings,
+		counts = counts,
+		scanned = #scripts,
+		skipped = skipped,
+		ignored = ignored,
+	}
+end
+
+-- Quick fixes -----------------------------------------------------------------
+-- Returns the fixed source, or nil if there's nothing to fix. Only touches real code, never strings or comments.
+function Rules.quickFix(source: string, fixable: string): string?
+	local name = fixable:match("^task%.(%a+)$")
+	if not name then
+		return nil
+	end
+	local code = views(source)
+	local positions = deprecatedCalls(code, lineStarts(source), name)
+	if #positions == 0 then
+		return nil
+	end
+	local parts, last = {}, 1
+	for _, pos in positions do
+		table.insert(parts, source:sub(last, pos - 1))
+		table.insert(parts, "task.")
+		last = pos
+	end
+	table.insert(parts, source:sub(last))
+	return table.concat(parts)
 end
 
 return Rules

@@ -1,0 +1,1260 @@
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4"><Item class="Folder" referent="RBX0"><Properties><string name="Name">Shipshape</string></Properties><Item class="Script" referent="RBX1"><Properties><string name="Name">Main</string><ProtectedString name="Source"><![CDATA[--!nonstrict
+--[[
+	Shipshape: pre-launch check for Roblox games (Studio plugin entry point).
+	Layout inside the plugin:  Shipshape (Folder) > Main (Script, this file) + Rules (ModuleScript)
+
+	Shipshape only reads your scripts. It changes one only when you press "Fix it"
+	(undoable with Ctrl+Z), and "Export" adds a report script you can delete.
+]]
+local Rules = require(script.Parent.Rules)
+
+local ChangeHistoryService = game:GetService("ChangeHistoryService")
+local ScriptEditorService = game:GetService("ScriptEditorService")
+local Selection = game:GetService("Selection")
+
+local ICON = "" -- set to the uploaded icon's rbxassetid once published
+local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack", "Lighting", "SoundService" }
+
+-- Brand colours (work on both Studio themes)
+local BRAND = {
+	high = Color3.fromRGB(232, 77, 39), -- international orange
+	medium = Color3.fromRGB(230, 166, 0), -- signal yellow
+	low = Color3.fromRGB(120, 138, 146), -- slate
+	safe = Color3.fromRGB(26, 150, 118), -- sea green
+}
+local SEVERITY_LABEL = { high = "High", medium = "Medium", low = "Low" }
+
+local FONT = Font.new("rbxasset://fonts/families/BuilderSans.json")
+local FONT_BOLD = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.Bold)
+local FONT_BLACK = Font.new("rbxasset://fonts/families/BuilderSans.json", Enum.FontWeight.ExtraBold)
+local FONT_CODE = Font.new("rbxasset://fonts/families/RobotoMono.json")
+
+-- Theme -----------------------------------------------------------------------
+local function themeColor(c: Enum.StudioStyleGuideColor, mod: Enum.StudioStyleGuideModifier?): Color3
+	return settings().Studio.Theme:GetColor(c, mod or Enum.StudioStyleGuideModifier.Default)
+end
+local function palette()
+	return {
+		bg = themeColor(Enum.StudioStyleGuideColor.MainBackground),
+		card = themeColor(Enum.StudioStyleGuideColor.InputFieldBackground),
+		cardHover = themeColor(Enum.StudioStyleGuideColor.Item, Enum.StudioStyleGuideModifier.Hover),
+		border = themeColor(Enum.StudioStyleGuideColor.Border),
+		text = themeColor(Enum.StudioStyleGuideColor.MainText),
+		dim = themeColor(Enum.StudioStyleGuideColor.DimmedText),
+		button = themeColor(Enum.StudioStyleGuideColor.Button),
+		buttonText = themeColor(Enum.StudioStyleGuideColor.ButtonText),
+		accent = themeColor(Enum.StudioStyleGuideColor.DialogMainButton),
+		accentText = themeColor(Enum.StudioStyleGuideColor.DialogMainButtonText),
+	}
+end
+local P = palette()
+
+-- Settings (saved per user) -----------------------------------------------------
+local hidden: { [string]: boolean } = plugin:GetSetting("hidden") or {}
+local autoCheck: boolean = plugin:GetSetting("autoCheck") ~= false
+local function hideKey(f): string
+	return f.rule .. "|" .. f.path
+end
+
+-- Plugin chrome ------------------------------------------------------------------
+local toolbar = plugin:CreateToolbar("Shipshape")
+local button = toolbar:CreateButton("Shipshape", "Check this game before you launch", ICON, "Check game")
+button.ClickableWhenViewportHidden = true
+
+local widget = plugin:CreateDockWidgetPluginGui("ShipshapeWidget",
+	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 380, 560, 300, 320))
+widget.Title = "Shipshape"
+widget.Name = "Shipshape"
+
+-- Collecting scripts -------------------------------------------------------------
+local function kindOf(s: LuaSourceContainer): string
+	if s:IsA("LocalScript") then
+		return "client"
+	elseif s:IsA("Script") then
+		return if (s :: Script).RunContext == Enum.RunContext.Client then "client" else "server"
+	end
+	return "module"
+end
+
+local instancesByPath: { [string]: LuaSourceContainer } = {}
+
+local function sourceOf(inst: LuaSourceContainer): string?
+	-- Prefer the live editor text, so unsaved edits are checked too.
+	local doc = ScriptEditorService:FindScriptDocument(inst)
+	if doc then
+		local ok, text = pcall(function()
+			return doc:GetText()
+		end)
+		if ok then
+			return text
+		end
+	end
+	local ok, src = pcall(function()
+		return (inst :: any).Source
+	end)
+	return if ok and type(src) == "string" then src else nil
+end
+
+local function collect(onProgress: (number) -> ())
+	table.clear(instancesByPath)
+	local out = {}
+	for _, name in SCAN_ROOTS do
+		local ok, root = pcall(function()
+			return game:GetService(name)
+		end)
+		if not ok or not root then
+			continue
+		end
+		for _, d in root:GetDescendants() do
+			if d:IsA("LuaSourceContainer") then
+				local src = sourceOf(d)
+				if src then
+					local path = d:GetFullName()
+					instancesByPath[path] = d
+					table.insert(out, { path = path, kind = kindOf(d), source = src })
+					if #out % 60 == 0 then
+						onProgress(#out)
+						task.wait() -- keep Studio responsive in big games
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- UI helpers ---------------------------------------------------------------------
+local themed: { () -> () } = {} -- functions that repaint on theme change
+
+local function new(class: string, props: { [string]: any }, children: { Instance }?): any
+	local inst = Instance.new(class)
+	for k, v in props do
+		if k ~= "Parent" then
+			(inst :: any)[k] = v
+		end
+	end
+	for _, c in children or {} do
+		c.Parent = inst
+	end
+	if props.Parent then
+		inst.Parent = props.Parent
+	end
+	return inst
+end
+
+local function corner(r: number)
+	return new("UICorner", { CornerRadius = UDim.new(0, r) })
+end
+
+local function label(props)
+	props.BackgroundTransparency = 1
+	props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
+	props.TextWrapped = if props.TextWrapped == nil then true else props.TextWrapped
+	props.FontFace = props.FontFace or FONT
+	return new("TextLabel", props)
+end
+
+local function pillButton(text: string, primary: boolean, parent: Instance)
+	local b = new("TextButton", {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 28),
+		FontFace = FONT_BOLD,
+		TextSize = 14,
+		Text = text,
+		AutoButtonColor = true,
+		Parent = parent,
+	}, { corner(6), new("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
+	local function paint()
+		b.BackgroundColor3 = if primary then P.accent else P.button
+		b.TextColor3 = if primary then P.accentText else P.buttonText
+	end
+	paint()
+	table.insert(themed, paint)
+	return b
+end
+
+-- Layout -------------------------------------------------------------------------
+local root = new("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Parent = widget })
+table.insert(themed, function()
+	root.BackgroundColor3 = P.bg
+end)
+
+local header = new("Frame", { Size = UDim2.new(1, 0, 0, 118), BackgroundTransparency = 1, Parent = root },
+	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 12) }) })
+
+local scoreLabel = label({ Size = UDim2.fromOffset(96, 58), FontFace = FONT_BLACK, TextSize = 54, Text = "–", TextXAlignment = Enum.TextXAlignment.Left, Parent = header })
+local verdict = label({ Position = UDim2.fromOffset(100, 4), Size = UDim2.new(1, -100, 0, 22), FontFace = FONT_BOLD, TextSize = 18, Text = "Ready when you are", Parent = header })
+local summary = label({ Position = UDim2.fromOffset(100, 28), Size = UDim2.new(1, -100, 0, 34), TextSize = 13, TextYAlignment = Enum.TextYAlignment.Top,
+	Text = "Finds exploitable remotes, broken purchases and unsafe saves before players do.", Parent = header })
+
+local actions = new("Frame", { Position = UDim2.fromOffset(0, 70), Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, Parent = header },
+	{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+local scanButton = pillButton("Check game", true, actions)
+local autoButton = pillButton("", false, actions)
+local exportButton = pillButton("Export", false, actions)
+
+-- Filters + search
+local filterBar = new("Frame", { Position = UDim2.fromOffset(0, 118), Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1, Parent = root },
+	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14) }),
+	  new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, VerticalAlignment = Enum.VerticalAlignment.Center }) })
+
+local search = new("TextBox", {
+	Position = UDim2.fromOffset(14, 154), Size = UDim2.new(1, -28, 0, 28), FontFace = FONT, TextSize = 14, Text = "",
+	PlaceholderText = "Search issues or scripts…", ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, Parent = root,
+}, { corner(6), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }), new("UIStroke", { Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
+table.insert(themed, function()
+	search.BackgroundColor3 = P.card
+	search.TextColor3 = P.text
+	search.PlaceholderColor3 = P.dim;
+	(search:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = P.border
+end)
+
+local list = new("ScrollingFrame", {
+	Position = UDim2.fromOffset(0, 190), Size = UDim2.new(1, 0, 1, -224), BackgroundTransparency = 1, BorderSizePixel = 0,
+	ScrollBarThickness = 6, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Parent = root,
+}, { new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+     new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingBottom = UDim.new(0, 12) }) })
+
+local footer = label({ Position = UDim2.new(0, 14, 1, -30), Size = UDim2.new(1, -28, 0, 26), TextSize = 12, TextWrapped = false,
+	TextTruncate = Enum.TextTruncate.AtEnd, Text = "", Parent = root })
+local showHiddenButton = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 1, -30), Size = UDim2.fromOffset(0, 26),
+	AutomaticSize = Enum.AutomaticSize.X, BackgroundTransparency = 1, FontFace = FONT_BOLD, TextSize = 12, Text = "", Parent = root })
+
+-- State ------------------------------------------------------------------------------
+local report = nil
+local filter = "all"
+local showHidden = false
+local busy = false
+local lastChecked = 0
+local filterChips: { [string]: TextButton } = {}
+
+local VERDICTS = {
+	{ min = 85, text = "Ready to launch", color = BRAND.safe },
+	{ min = 60, text = "Fix these before launch", color = BRAND.medium },
+	{ min = 0, text = "Not safe to launch yet", color = BRAND.high },
+}
+
+local render -- forward declaration
+local run
+
+local function chip(id: string, order: number)
+	local c = new("TextButton", { LayoutOrder = order, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24), FontFace = FONT_BOLD,
+		TextSize = 12, AutoButtonColor = true, Text = "", Parent = filterBar },
+		{ corner(12), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }) })
+	c.Activated:Connect(function()
+		filter = id
+		render()
+	end)
+	filterChips[id] = c
+end
+chip("all", 1)
+chip("high", 2)
+chip("medium", 3)
+chip("low", 4)
+
+local function visible(f): boolean
+	if hidden[hideKey(f)] and not showHidden then
+		return false
+	end
+	if filter ~= "all" and f.severity ~= filter then
+		return false
+	end
+	local q = search.Text:lower()
+	if q ~= "" then
+		local hay = (f.title .. " " .. f.path .. " " .. f.rule .. " " .. f.fix):lower()
+		if not hay:find(q, 1, true) then
+			return false
+		end
+	end
+	return true
+end
+
+local function applyFix(f)
+	local inst = instancesByPath[f.path]
+	if not inst or not f.fixable then
+		return
+	end
+	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: " .. f.fixable)
+	local ok, err = pcall(function()
+		ScriptEditorService:UpdateSourceAsync(inst, function(old)
+			return Rules.quickFix(old, f.fixable) or old
+		end)
+	end)
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, if ok then Enum.FinishRecordingOperation.Commit else Enum.FinishRecordingOperation.Cancel)
+	end
+	if not ok then
+		warn("[Shipshape] Couldn't fix " .. f.path .. ": " .. tostring(err))
+	end
+	run()
+end
+
+local function card(i: number, f)
+	local isHidden = hidden[hideKey(f)] == true
+	local b = new("TextButton", { LayoutOrder = i, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Text = "",
+		AutoButtonColor = false, BackgroundColor3 = P.card, Parent = list }, { corner(8) })
+	b.MouseEnter:Connect(function()
+		b.BackgroundColor3 = P.cardHover
+	end)
+	b.MouseLeave:Connect(function()
+		b.BackgroundColor3 = P.card
+	end)
+	-- severity bar
+	new("Frame", { Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = BRAND[f.severity], BorderSizePixel = 0, Parent = b }, { corner(2) })
+	local body = new("Frame", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -24, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, Parent = b },
+		{ new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }),
+		  new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10) }) })
+	local short = f.path:match("([^%.]+)$") or f.path
+	label({ LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_BOLD, TextSize = 12,
+		TextColor3 = BRAND[f.severity], Text = SEVERITY_LABEL[f.severity] .. "  ·  " .. f.rule .. (if isHidden then "  ·  hidden" else ""), Parent = body })
+	label({ LayoutOrder = 2, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_BOLD, TextSize = 15,
+		TextColor3 = P.text, Text = f.title, Parent = body })
+	label({ LayoutOrder = 3, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_CODE, TextSize = 12,
+		TextColor3 = P.dim, Text = short .. (if f.line then "  line " .. f.line else ""), Parent = body })
+	label({ LayoutOrder = 4, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, TextSize = 13,
+		TextColor3 = P.dim, Text = f.fix, Parent = body })
+
+	local row = new("Frame", { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, Parent = body },
+		{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	local open = pillButton("Open", false, row)
+	open.Size = UDim2.fromOffset(0, 24)
+	open.Activated:Connect(function()
+		local inst = instancesByPath[f.path]
+		if inst then
+			plugin:OpenScript(inst, f.line or 1)
+			Selection:Set({ inst })
+		end
+	end)
+	if f.fixable then
+		local fix = pillButton("Fix it", true, row)
+		fix.Size = UDim2.fromOffset(0, 24)
+		fix.Activated:Connect(function()
+			applyFix(f)
+		end)
+	end
+	local hide = pillButton(if isHidden then "Unhide" else "Hide in this script", false, row)
+	hide.Size = UDim2.fromOffset(0, 24)
+	hide.Activated:Connect(function()
+		hidden[hideKey(f)] = if isHidden then nil else true
+		plugin:SetSetting("hidden", hidden)
+		render()
+	end)
+
+	b.Activated:Connect(function()
+		local inst = instancesByPath[f.path]
+		if inst then
+			plugin:OpenScript(inst, f.line or 1)
+		end
+	end)
+end
+
+local function ago(): string
+	local s = os.clock() - lastChecked
+	if s < 5 then
+		return "just now"
+	elseif s < 60 then
+		return math.floor(s) .. "s ago"
+	end
+	return math.floor(s / 60) .. "m ago"
+end
+
+function render()
+	P = palette()
+	for _, f in themed do
+		f()
+	end
+	autoButton.Text = if autoCheck then "Auto-check: on" else "Auto-check: off"
+	for _, c in list:GetChildren() do
+		if c:IsA("GuiObject") then
+			c:Destroy()
+		end
+	end
+	local counts = { all = 0, high = 0, medium = 0, low = 0 }
+	local hiddenCount = 0
+	if report then
+		for _, f in report.findings do
+			if hidden[hideKey(f)] then
+				hiddenCount += 1
+				if not showHidden then
+					continue
+				end
+			end
+			counts.all += 1
+			counts[f.severity] += 1
+		end
+	end
+	for id, c in filterChips do
+		local active = filter == id
+		local name = if id == "all" then "All" else SEVERITY_LABEL[id]
+		c.Text = name .. "  " .. counts[id]
+		c.BackgroundColor3 = if active then (if id == "all" then P.accent else BRAND[id]) else P.button
+		c.TextColor3 = if active then Color3.new(1, 1, 1) else P.buttonText
+	end
+	if not report then
+		scoreLabel.TextColor3 = P.dim
+		verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
+		return
+	end
+
+	-- score: count only what's visible to the user (hidden issues don't lower it)
+	local penalty, lowPenalty = 0, 0
+	for _, f in report.findings do
+		if not hidden[hideKey(f)] then
+			if f.severity == "low" then
+				lowPenalty = math.min(lowPenalty + 2, 10)
+			else
+				penalty += if f.severity == "high" then 15 else 6
+			end
+		end
+	end
+	local score = math.max(0, 100 - penalty - lowPenalty)
+	scoreLabel.Text = tostring(score)
+	for _, v in VERDICTS do
+		if score >= v.min then
+			scoreLabel.TextColor3 = v.color
+			verdict.Text = v.text
+			break
+		end
+	end
+	verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
+	summary.Text = if counts.all == 0
+		then ("%d scripts checked %s. No issues found. Still playtest with friends before launch."):format(report.scanned, ago())
+		else ("%d scripts checked %s. Click an issue to jump to the line."):format(report.scanned, ago())
+
+	local shown = 0
+	for i, f in report.findings do
+		if visible(f) then
+			shown += 1
+			card(i, f)
+		end
+	end
+	if shown == 0 and counts.all > 0 then
+		label({ Size = UDim2.new(1, 0, 0, 40), TextSize = 13, TextColor3 = P.dim, Text = "Nothing matches this filter.", Parent = list })
+	end
+
+	local bits = {}
+	for _, s in report.skipped do
+		table.insert(bits, (s.path:match("([^%.]+)$") or s.path) .. " (" .. s.reason:gsub("^Trusted library: ", "trusted ") .. ")")
+	end
+	local foot = if #bits > 0 then "Skipped: " .. table.concat(bits, ", ") else ""
+	if report.ignored > 0 then
+		foot ..= (if foot ~= "" then "  ·  " else "") .. report.ignored .. " ignored by comments"
+	end
+	footer.Text = foot
+	footer.Size = UDim2.new(1, if hiddenCount > 0 then -150 else -28, 0, 26)
+	showHiddenButton.Visible = hiddenCount > 0
+	showHiddenButton.TextColor3 = P.accent
+	showHiddenButton.Text = (if showHidden then "Hide " else "Show ") .. hiddenCount .. " hidden"
+end
+
+function run()
+	if busy then
+		return
+	end
+	busy = true
+	scanButton.Text = "Checking…"
+	local scripts = collect(function(n)
+		scanButton.Text = ("Checking… %d"):format(n)
+	end)
+	report = Rules.scan(scripts)
+	lastChecked = os.clock()
+	scanButton.Text = "Check again"
+	busy = false
+	render()
+end
+
+local function exportReport()
+	if not report then
+		run()
+	end
+	local lines = { ("Shipshape %s report: score %s, %d scripts"):format(Rules.VERSION, scoreLabel.Text, report.scanned), "" }
+	for _, f in report.findings do
+		if not hidden[hideKey(f)] then
+			table.insert(lines, ("[%s %s] %s:%s  %s"):format(SEVERITY_LABEL[f.severity], f.rule, f.path, tostring(f.line or "-"), f.title))
+			table.insert(lines, "    " .. f.fix)
+		end
+	end
+	local body = table.concat(lines, "\n"):gsub("%]%]", "] ]")
+	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: export report")
+	local old = game:GetService("ServerStorage"):FindFirstChild("ShipshapeReport")
+	if old then
+		old:Destroy()
+	end
+	local s = Instance.new("ModuleScript")
+	s.Name = "ShipshapeReport"
+	s.Archivable = false -- never saved with the place
+	s.Source = "--[[\n" .. body .. "\n]]\nreturn nil\n"
+	s.Parent = game:GetService("ServerStorage")
+	if recording then
+		ChangeHistoryService:FinishRecording(recording, Enum.FinishRecordingOperation.Commit)
+	end
+	plugin:OpenScript(s)
+end
+
+-- Wiring -----------------------------------------------------------------------------
+scanButton.Activated:Connect(run)
+exportButton.Activated:Connect(exportReport)
+autoButton.Activated:Connect(function()
+	autoCheck = not autoCheck
+	plugin:SetSetting("autoCheck", autoCheck)
+	render()
+end)
+showHiddenButton.Activated:Connect(function()
+	showHidden = not showHidden
+	render()
+end)
+search:GetPropertyChangedSignal("Text"):Connect(function()
+	if report then
+		render()
+	end
+end)
+settings().Studio.ThemeChanged:Connect(render)
+
+-- Auto-check: re-run 1.5 s after you stop typing, while the window is open
+local pending = 0
+ScriptEditorService.TextDocumentDidChange:Connect(function()
+	if not (autoCheck and widget.Enabled and report) then
+		return
+	end
+	pending += 1
+	local mine = pending
+	task.delay(1.5, function()
+		if mine == pending then
+			run()
+		end
+	end)
+end)
+
+button.Click:Connect(function()
+	widget.Enabled = not widget.Enabled
+end)
+widget:GetPropertyChangedSignal("Enabled"):Connect(function()
+	button:SetActive(widget.Enabled)
+	if widget.Enabled and not report then
+		run()
+	end
+end)
+
+render()
+if widget.Enabled then
+	run()
+end
+]]></ProtectedString><bool name="Disabled">false</bool></Properties></Item><Item class="ModuleScript" referent="RBX2"><Properties><string name="Name">Rules</string><ProtectedString name="Source"><![CDATA[--!nonstrict
+--[[
+	Shipshape rules v0.2: pure functions over script source text. No Roblox APIs, so they run anywhere.
+
+	A script is { path: string, kind: "server" | "client" | "module", source: string }.
+	Heuristics favour precision over recall: a false alarm costs the developer's trust.
+
+	Source views (all the same byte length as the original, so positions line up):
+	  raw   the source as written
+	  code  comments AND string contents blanked to spaces: for finding calls and syntax
+	  text  comments blanked, strings kept: for names that may sit in strings (e.g. "leaderstats")
+]]
+
+export type Script = { path: string, kind: string, source: string }
+export type Finding = {
+	rule: string,
+	severity: string,
+	path: string,
+	line: number?,
+	title: string,
+	fix: string,
+	fixable: string?, -- id of an automatic fix Rules.quickFix can apply
+}
+export type Report = {
+	score: number,
+	findings: { Finding },
+	counts: { [string]: number },
+	scanned: number,
+	skipped: { { path: string, reason: string } },
+	ignored: number,
+}
+
+local Rules = {}
+Rules.VERSION = "0.2.0"
+
+-- Lexing ---------------------------------------------------------------------
+
+local function blank(s: string): string
+	return (s:gsub("[^\n]", " "))
+end
+
+-- Returns the long-bracket level at `i` ("[==[" -> 2) or nil.
+local function longOpen(src: string, i: number): number?
+	local eq = src:match("^%[(=*)%[", i)
+	return if eq then #eq else nil
+end
+
+-- One pass over the source; returns (code, text) views of identical length.
+local function views(src: string): (string, string)
+	local code, text = {}, {}
+	local i, n = 1, #src
+	local runStart = 1
+	local function flush(to: number)
+		if to >= runStart then
+			local s = src:sub(runStart, to)
+			table.insert(code, s)
+			table.insert(text, s)
+		end
+	end
+	while i <= n do
+		local c = src:sub(i, i)
+		if c == "-" and src:sub(i + 1, i + 1) == "-" then
+			flush(i - 1)
+			local level = longOpen(src, i + 2)
+			local stop: number
+			if level then
+				local close = "]" .. string.rep("=", level) .. "]"
+				local _, e = src:find(close, i + 4 + level, true)
+				stop = e or n
+			else
+				stop = (src:find("\n", i, true) or (n + 1)) - 1
+			end
+			local b = blank(src:sub(i, stop))
+			table.insert(code, b)
+			table.insert(text, b)
+			i = stop + 1
+			runStart = i
+		elseif c == '"' or c == "'" or c == "`" then
+			flush(i - 1)
+			local j = i + 1
+			while j <= n do
+				local d = src:sub(j, j)
+				if d == "\\" then
+					j += 2
+				elseif d == c then
+					break
+				elseif d == "\n" and c ~= "`" then
+					break -- unfinished string: stop at end of line
+				else
+					j += 1
+				end
+			end
+			j = math.min(j, n)
+			local s = src:sub(i, j)
+			table.insert(code, c .. blank(s:sub(2, -2)) .. (if #s > 1 then s:sub(-1) else ""))
+			table.insert(text, s)
+			i = j + 1
+			runStart = i
+		elseif c == "[" and longOpen(src, i) then
+			local level = longOpen(src, i) :: number
+			flush(i - 1)
+			local close = "]" .. string.rep("=", level) .. "]"
+			local _, e = src:find(close, i + 2 + level, true)
+			local stop = e or n
+			local s = src:sub(i, stop)
+			table.insert(code, blank(s))
+			table.insert(text, s)
+			i = stop + 1
+			runStart = i
+		else
+			i += 1
+		end
+	end
+	flush(n)
+	return table.concat(code), table.concat(text)
+end
+Rules.views = views
+
+-- Kept for compatibility with v0.1 callers.
+function Rules.stripComments(src: string): string
+	local _, text = views(src)
+	return text
+end
+
+local function lineStarts(src: string): { number }
+	local starts = { 1 }
+	for p in src:gmatch("()\n") do
+		table.insert(starts, p + 1)
+	end
+	return starts
+end
+
+local function lineAt(starts: { number }, pos: number): number
+	local lo, hi = 1, #starts
+	while lo < hi do
+		local mid = (lo + hi + 1) // 2
+		if starts[mid] <= pos then
+			lo = mid
+		else
+			hi = mid - 1
+		end
+	end
+	return lo
+end
+
+local function lineText(src: string, starts: { number }, l: number): string
+	local a = starts[l]
+	if not a then
+		return ""
+	end
+	local b = (starts[l + 1] or (#src + 2)) - 2
+	return src:sub(a, b)
+end
+
+local function esc(s: string): string
+	return (s:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+
+-- Block structure: for every `function`, the line it starts on and its name (if any),
+-- plus the span of every `while ... do ... end` loop.
+type Block = { kind: string, pos: number, line: number, name: string?, cond: string? }
+type Structure = { functionsAt: (pos: number) -> { Block }, whiles: { { cond: string, body: string, line: number } } }
+
+local OPEN = { ["function"] = true, ["do"] = true, ["if"] = true, ["repeat"] = true }
+local CLOSE = { ["end"] = true, ["until"] = true }
+
+local function structure(code: string, starts: { number }): Structure
+	local stack: { Block } = {}
+	local fnSpans: { { a: number, b: number, block: Block } } = {}
+	local whiles = {}
+	local pendingWhile: { pos: number, line: number }? = nil
+	for pos, word in code:gmatch("()([%a_][%w_]*)") do
+		local prev = if pos > 1 then code:sub(pos - 1, pos - 1) else ""
+		if prev == "." or prev == ":" or prev:match("[%w_]") then
+			continue
+		end
+		if word == "while" then
+			pendingWhile = { pos = pos, line = lineAt(starts, pos) }
+		elseif word == "for" then
+			pendingWhile = nil
+		elseif OPEN[word] then
+			local b: Block = { kind = word :: string, pos = pos, line = lineAt(starts, pos) }
+			if word == "function" then
+				local full = code:match("^function%s+([%w_%.:]+)", pos)
+				if full then
+					b.name = full:match("([%w_]+)$")
+				else
+					local before = code:sub(math.max(1, pos - 80), pos - 1)
+					b.name = before:match("([%w_]+)%s*=%s*$")
+				end
+			elseif word == "do" and pendingWhile then
+				b.kind = "while"
+				b.cond = code:sub(pendingWhile.pos + 5, pos - 1):match("^%s*(.-)%s*$")
+				b.line = pendingWhile.line
+				pendingWhile = nil
+			end
+			table.insert(stack, b)
+		elseif CLOSE[word] then
+			local b = table.remove(stack)
+			if b and b.kind == "function" then
+				table.insert(fnSpans, { a = b.pos, b = pos, block = b })
+			elseif b and b.kind == "while" then
+				table.insert(whiles, { cond = b.cond or "", body = code:sub(b.pos + 2, pos - 1), line = b.line })
+			end
+		end
+	end
+	local function functionsAt(p: number): { Block }
+		local out = {}
+		for _, s in fnSpans do
+			if s.a < p and p < s.b then
+				table.insert(out, s.block)
+			end
+		end
+		return out
+	end
+	return { functionsAt = functionsAt, whiles = whiles }
+end
+
+-- Libraries we trust: they handle their own DataStore errors, retries and session locks.
+local LIBRARIES = {
+	{ name = "ProfileStore", match = { "MAD STUDIO", "ProfileStore" } },
+	{ name = "ProfileService", match = { "MAD STUDIO", "ProfileService" } },
+	{ name = "DataStore2", match = { "DataStore2", "kampfkarren" } },
+	{ name = "Suphi's DataStore Module", match = { "Suphi", "DataStore" } },
+	{ name = "Lapis", match = { "Lapis", "session" } },
+	{ name = "Promise", match = { "evaera", "Promise" } },
+}
+
+local function detectLibrary(raw: string): string?
+	local head = raw:sub(1, 4000):lower()
+	for _, lib in LIBRARIES do
+		local all = true
+		for _, m in lib.match do
+			if not head:find(m:lower(), 1, true) then
+				all = false
+				break
+			end
+		end
+		if all then
+			return lib.name
+		end
+	end
+	return nil
+end
+
+-- `-- shipshape: ignore` (all rules) or `-- shipshape: ignore D1, D2` on the line or the line above.
+-- `-- shipshape: ignore-file` anywhere skips the whole script.
+local function ignoreMap(raw: string): ({ [number]: any }, boolean)
+	local map = {}
+	local whole = false
+	local l = 0
+	for line in (raw .. "\n"):gmatch("([^\n]*)\n") do
+		l += 1
+		local lower = line:lower()
+		if lower:find("shipshape:%s*ignore%-file") then
+			whole = true
+		elseif lower:find("shipshape:%s*ignore") then
+			local list = line:match("[Ss]hipshape:%s*[Ii]gnore%s+([%w%s,]+)")
+			if list and list:match("%u%d") then
+				local set = {}
+				for r in list:gmatch("(%u%d)") do
+					set[r] = true
+				end
+				map[l] = set
+			else
+				map[l] = true
+			end
+		end
+	end
+	return map, whole
+end
+
+local function isIgnored(map: { [number]: any }, f: Finding): boolean
+	if not f.line then
+		return false
+	end
+	local l = f.line :: number
+	for _, at in { l, l - 1 } do
+		local m = map[at]
+		if m == true or (type(m) == "table" and m[f.rule]) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Context passed to each rule ---------------------------------------------------
+type Ctx = {
+	s: Script,
+	code: string,
+	lowerCode: string,
+	text: string,
+	starts: { number },
+	struct: Structure,
+	line: (pos: number) -> number,
+}
+
+local function finding(rule: string, sev: string, s: Script, line: number?, title: string, fix: string): Finding
+	return { rule = rule, severity = sev, path = s.path, line = line, title = title, fix = fix }
+end
+
+-- True if `arg` appears on the right side of a `.Value =`/`+=`/`-=` other than as a table key (`PRICES[arg]` is safe).
+local function writesRaw(body: string, arg: string): boolean
+	for rhs in body:gmatch("%.Value%s*[%+%-]?=([^=][^\n]*)") do
+		local init = 1
+		while true do
+			local a, b = rhs:find("%f[%w_]" .. esc(arg) .. "%f[^%w_]", init)
+			if not a then
+				break
+			end
+			local a1, b1 = a :: number, b :: number
+			local before = rhs:sub(1, a1 - 1):match("(%S)%s*$")
+			local after = rhs:sub(b1 + 1):match("^%s*(%S)")
+			if not (before == "[" and after == "]") then
+				return true
+			end
+			init = b1 + 1
+		end
+	end
+	return false
+end
+
+local perScript: { (Ctx) -> { Finding } } = {}
+
+-- S1/S2: remote handlers that trust client arguments
+table.insert(perScript, function(c: Ctx): { Finding }
+	if c.s.kind == "client" then
+		return {}
+	end
+	local out = {}
+	local init = 1
+	while true do
+		local a, e, params = c.code:find("OnServerEvent%s*:%s*Connect%s*%(%s*function%s*%(([^%)]*)%)", init)
+		if not a then
+			break
+		end
+		init = e + 1
+		local names = {}
+		for p in params:gmatch("[%a_][%w_]*") do
+			table.insert(names, p)
+		end
+		local args = { table.unpack(names, 2) }
+		if #args == 0 then
+			continue
+		end
+		local line = c.line(a)
+		local body = c.code:sub(e + 1, e + 3000)
+		local checked = false
+		for _, arg in args do
+			local ea = esc(arg)
+			if body:find("typeof%s*%(%s*" .. ea .. "%f[^%w_]") or body:find("type%s*%(%s*" .. ea .. "%f[^%w_]") or body:find("t%.[%w_]+%s*%(%s*" .. ea .. "%f[^%w_]") then
+				checked = true
+			end
+			if writesRaw(body, arg) then
+				table.insert(out, finding("S2", "high", c.s, line,
+					"Remote handler puts a client-sent value (" .. arg .. ") straight into a .Value",
+					"Exploiters can send any number. Only accept *what* the player wants (like an item id), look up the amount on the server, and check it."))
+			end
+		end
+		if not checked then
+			table.insert(out, finding("S1", "medium", c.s, line,
+				"Remote handler uses client arguments without type checks",
+				"Exploiters can send any value. Check each argument with typeof() (and ranges) before using it."))
+		end
+	end
+	return out
+end)
+
+-- S3: InvokeClient from the server
+table.insert(perScript, function(c: Ctx): { Finding }
+	local p = c.code:find(":%s*InvokeClient%s*%(")
+	if p and c.s.kind ~= "client" then
+		return { finding("S3", "medium", c.s, c.line(p), "Server calls InvokeClient",
+			"A client can never answer and hang this server thread, or make it error. Use a RemoteEvent and wait with a timeout instead.") }
+	end
+	return {}
+end)
+
+-- S4: loadstring / require(assetId) / getfenv: classic backdoor patterns
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	local p = c.code:find("%f[%w_]loadstring%s*%(")
+	if p then
+		table.insert(out, finding("S4", "high", c.s, c.line(p), "Script uses loadstring",
+			"loadstring runs any code it is given. Remove it. If it came from a free model, the model may contain a backdoor."))
+	end
+	local q = c.code:find("%f[%w_]require%s*%(%s*%d+%s*%)")
+	if q then
+		table.insert(out, finding("S4", "high", c.s, c.line(q), "Script requires a module by asset id",
+			"require(<number>) downloads code you can't see. That's how most backdoors work. Copy trusted modules into your game instead."))
+	end
+	local g = c.code:find("%f[%w_]getfenv%s*%(") or c.code:find("%f[%w_]setfenv%s*%(")
+	if g then
+		table.insert(out, finding("S4", "medium", c.s, c.line(g), "Script uses getfenv/setfenv",
+			"These are rare in normal games and common in hidden backdoors from free models. Check where this script came from."))
+	end
+	return out
+end)
+
+-- S5: client changing leaderstats
+table.insert(perScript, function(c: Ctx): { Finding }
+	if c.s.kind ~= "client" then
+		return {}
+	end
+	local p = c.text:find("leaderstats")
+	if p and c.code:find("%.Value%s*[%+%-]?=[^=]") then
+		return { finding("S5", "medium", c.s, c.line(p), "LocalScript changes leaderstats",
+			"Changes made on the client aren't saved and other players don't see them. Ask the server with a RemoteEvent.") }
+	end
+	return {}
+end)
+
+-- M2/M4: ProcessReceipt quality
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	local p = c.code:find("ProcessReceipt%s*=[^=]")
+	if not p then
+		return out
+	end
+	if not c.text:find("PurchaseId") then
+		table.insert(out, finding("M2", "medium", c.s, c.line(p), "ProcessReceipt doesn't track PurchaseId",
+			"Roblox can call ProcessReceipt more than once for the same purchase. Save receipt.PurchaseId with the player's data and skip ids you've already granted."))
+	end
+	if c.s.kind ~= "client" then
+		local q = c.code:find("LocalPlayer", p, true)
+		if q then
+			table.insert(out, finding("M4", "high", c.s, c.line(q), "ProcessReceipt uses LocalPlayer on the server",
+				"LocalPlayer is always nil on the server, so the grant fails. Use Players:GetPlayerByUserId(receipt.PlayerId) and return NotProcessedYet if the player isn't ready."))
+		end
+	end
+	return out
+end)
+
+-- D1/D2: DataStore safety
+local NET_CALLS = { "GetAsync", "SetAsync", "UpdateAsync", "IncrementAsync", "RemoveAsync" }
+local WRAP_WORDS = { "pcall", "retry", "promise", "safecall", "trycall" }
+
+local function mentionsWrap(s: string): boolean
+	local l = s:lower()
+	for _, w in WRAP_WORDS do
+		if l:find(w, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function isWrapped(c: Ctx, pos: number): boolean
+	local line = c.line(pos)
+	for l = math.max(1, line - 3), line do
+		if mentionsWrap(lineText(c.code, c.starts, l)) then
+			return true
+		end
+	end
+	for _, fn in c.struct.functionsAt(pos) do
+		-- `pcall(function() ... end)` or a retry helper wrapping this function
+		if mentionsWrap(c.code:sub(c.starts[fn.line], fn.pos)) then
+			return true
+		end
+		-- a named function that is itself called through pcall/retry somewhere in the script
+		if fn.name then
+			local n = esc(fn.name:lower())
+			for _, w in WRAP_WORDS do
+				if c.lowerCode:find(w .. "[%w_]*%s*%(%s*[%w_%.:]*" .. n .. "%f[^%w_]") then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+table.insert(perScript, function(c: Ctx): { Finding }
+	if c.s.kind == "client" then
+		return {}
+	end
+	local out = {}
+	local unwrapped, sets, firstSet = 0, 0, nil :: number?
+	for _, call in NET_CALLS do
+		-- A script that defines its own `GetAsync` (a wrapper class) calls that, not Roblox's DataStore.
+		local ownMethod = c.code:find("function%s+[%w_%.]+[:%.]" .. call .. "%s*%(") or c.code:find("%f[%w_]" .. call .. "%s*=%s*function")
+		for pos in c.code:gmatch("():%s*" .. call .. "%s*%(") do
+			if ownMethod and call ~= "SetAsync" then
+				continue
+			end
+			local lineStart = c.starts[c.line(pos)]
+			if c.code:sub(lineStart, (pos :: any) - 1):find("function%s+[%w_%.]*$") then
+				continue -- a method *definition* like `function Profile:SetAsync()`
+			end
+			if not isWrapped(c, pos) then
+				unwrapped += 1
+				if unwrapped <= 3 then
+					table.insert(out, finding("D2", "high", c.s, c.line(pos), call .. " isn't wrapped in pcall",
+						"DataStore calls fail sometimes. Without pcall the script errors and the player's data may never load or save. Wrap it in pcall and retry."))
+				end
+			end
+			if call == "SetAsync" then
+				sets += 1
+				firstSet = firstSet or c.line(pos)
+			end
+		end
+	end
+	if sets > 0 then
+		table.insert(out, finding("D1", "medium", c.s, firstSet,
+			if sets == 1 then "SetAsync can overwrite newer data" else ("SetAsync used %d times: it can overwrite newer data"):format(sets),
+			"If two servers save the same player, the older data can win. Use UpdateAsync, or a session-locking module like ProfileStore."))
+	end
+	return out
+end)
+
+-- P1: deprecated globals (quick-fixable)
+local function deprecatedCalls(code: string, starts: { number }, name: string): { number }
+	local out = {}
+	for pos in code:gmatch("()%f[%w_]" .. name .. "%s*%(") do
+		local prev = if pos > 1 then code:sub(pos - 1, pos - 1) else ""
+		local lineStart = starts[lineAt(starts, pos)]
+		if prev ~= "." and prev ~= ":" and not code:sub(lineStart, (pos :: any)):find("function%s+[%w_%.]*$") then
+			table.insert(out, pos)
+		end
+	end
+	return out
+end
+
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	for _, name in { "wait", "spawn", "delay" } do
+		local calls = deprecatedCalls(c.code, c.starts, name)
+		if #calls > 0 then
+			local f = finding("P1", "low", c.s, c.line(calls[1]),
+				if #calls == 1 then "Old " .. name .. "() instead of task." .. name .. "()" else ("Old %s() used %d times"):format(name, #calls),
+				"task." .. name .. "() is more accurate and isn't throttled. Shipshape can fix this for you.")
+			f.fixable = "task." .. name
+			table.insert(out, f)
+		end
+	end
+	return out
+end)
+
+-- P2: `while true do` loop that never yields: freezes the server or the player's game
+table.insert(perScript, function(c: Ctx): { Finding }
+	local out = {}
+	for _, w in c.struct.whiles do
+		if w.cond == "true" or w.cond == "1" then
+			local b = w.body:lower()
+			local yields = b:find("wait") or b:find("yield") or b:find("async") or b:find("invoke")
+			local exits = b:find("%f[%w_]break%f[^%w_]") or b:find("%f[%w_]return%f[^%w_]") or b:find("%f[%w_]error%s*%(")
+			if not (yields or exits) then
+				table.insert(out, finding("P2", "high", c.s, w.line, "`while true do` loop never waits",
+					"This loop runs forever without pausing and freezes the game. Add task.wait() inside it, or use RunService.Heartbeat."))
+			end
+		end
+	end
+	return out
+end)
+
+-- P3: Instance.new with a parent argument
+table.insert(perScript, function(c: Ctx): { Finding }
+	local p = c.text:find("Instance%.new%s*%(%s*[\"'][%w_]+[\"']%s*,%s*[^%)%s]")
+	if p then
+		return { finding("P3", "low", c.s, c.line(p), "Instance.new(class, parent) sets the parent too early",
+			"Setting Parent first makes Roblox replicate every later property change. Create it, set its properties, then set Parent last.") }
+	end
+	return {}
+end)
+
+-- Project-wide rules ---------------------------------------------------------
+local function projectRules(ctxs: { Ctx }, sessionLibrary: boolean): { Finding }
+	local out = {}
+	local receipts: { Script } = {}
+	local prompts: Script?, removing: Script?, finishedGrant: Script? = nil, nil, nil
+	local bindClose = sessionLibrary -- ProfileStore & co. save on shutdown themselves
+	for _, c in ctxs do
+		if c.code:find("ProcessReceipt%s*=[^=]") then
+			table.insert(receipts, c.s)
+		end
+		if c.s.kind ~= "client" and not finishedGrant and c.code:find("PromptProductPurchaseFinished%s*:%s*Connect") then
+			finishedGrant = c.s
+		end
+		if not prompts and c.code:find("PromptProductPurchase%s*%(") then
+			prompts = c.s
+		end
+		local saves = c.code:find(":%s*SetAsync%s*%(") or c.code:find(":%s*UpdateAsync%s*%(") or c.code:find(":%s*IncrementAsync%s*%(")
+		if c.s.kind ~= "client" and not removing and c.code:find("PlayerRemoving") and saves then
+			removing = c.s
+		end
+		if c.code:find("BindToClose%s*%(") then
+			bindClose = true
+		end
+	end
+	if #receipts == 0 and finishedGrant then
+		table.insert(out, finding("M1", "high", finishedGrant :: Script, nil, "Purchases are granted from PromptProductPurchaseFinished",
+			"That event only fires for players in your game, so people who buy from the Store tab never get their item. Grant in MarketplaceService.ProcessReceipt and return PurchaseGranted only after the grant is saved."))
+	elseif #receipts == 0 and prompts then
+		table.insert(out, finding("M1", "medium", prompts :: Script, nil, "Developer products are sold but nothing sets ProcessReceipt",
+			"Roblox auto-approves the purchase, so players pay but nothing is granted. If these aren't donations, grant items in one ProcessReceipt callback."))
+	end
+	if #receipts > 1 then
+		for _, s in receipts do
+			table.insert(out, finding("M3", "medium", s, nil, "ProcessReceipt is set in " .. #receipts .. " scripts",
+				"Only the last one assigned works, so the others' products are never granted. Handle every product in one callback."))
+		end
+	end
+	if removing and not bindClose then
+		table.insert(out, finding("D3", "medium", removing :: Script, nil, "Data is saved on PlayerRemoving but there's no BindToClose",
+			"When a server shuts down, PlayerRemoving saves can be cut off. Add game:BindToClose and wait for the saves to finish (ProfileStore does this for you)."))
+	end
+	return out
+end
+
+local WEIGHT = { high = 15, medium = 6, low = 2 }
+local ORDER = { high = 1, medium = 2, low = 3 }
+
+function Rules.scan(scripts: { Script }): Report
+	local findings: { Finding } = {}
+	local skipped = {}
+	local ignored = 0
+	local ctxs: { Ctx } = {}
+	local ignoreMaps = {}
+	local sessionLibrary = false
+	for _, s in scripts do
+		local lib = detectLibrary(s.source)
+		if lib and lib ~= "Promise" then
+			sessionLibrary = true
+		end
+		local map, whole = ignoreMap(s.source)
+		if lib then
+			table.insert(skipped, { path = s.path, reason = "Trusted library: " .. lib })
+			continue
+		elseif whole then
+			table.insert(skipped, { path = s.path, reason = "shipshape: ignore-file" })
+			continue
+		end
+		local code, text = views(s.source)
+		local starts = lineStarts(s.source)
+		table.insert(ctxs, {
+			s = s,
+			code = code,
+			lowerCode = code:lower(),
+			text = text,
+			starts = starts,
+			struct = structure(code, starts),
+			line = function(pos: number): number
+				return lineAt(starts, pos)
+			end,
+		})
+		ignoreMaps[s.path] = map
+	end
+	local function add(f: Finding)
+		local map = ignoreMaps[f.path]
+		if map and isIgnored(map, f) then
+			ignored += 1
+		else
+			table.insert(findings, f)
+		end
+	end
+	for _, c in ctxs do
+		for _, rule in perScript do
+			for _, f in rule(c) do
+				add(f)
+			end
+		end
+	end
+	for _, f in projectRules(ctxs, sessionLibrary) do
+		add(f)
+	end
+	table.sort(findings, function(a, b)
+		if ORDER[a.severity] ~= ORDER[b.severity] then
+			return ORDER[a.severity] < ORDER[b.severity]
+		end
+		if a.path ~= b.path then
+			return a.path < b.path
+		end
+		return (a.line or 0) < (b.line or 0)
+	end)
+	local counts = { high = 0, medium = 0, low = 0 }
+	local penalty, lowPenalty = 0, 0
+	for _, f in findings do
+		counts[f.severity] += 1
+		if f.severity == "low" then
+			lowPenalty = math.min(lowPenalty + WEIGHT.low, 10) -- style issues never sink a game alone
+		else
+			penalty += WEIGHT[f.severity]
+		end
+	end
+	return {
+		score = math.max(0, 100 - penalty - lowPenalty),
+		findings = findings,
+		counts = counts,
+		scanned = #scripts,
+		skipped = skipped,
+		ignored = ignored,
+	}
+end
+
+-- Quick fixes -----------------------------------------------------------------
+-- Returns the fixed source, or nil if there's nothing to fix. Only touches real code, never strings or comments.
+function Rules.quickFix(source: string, fixable: string): string?
+	local name = fixable:match("^task%.(%a+)$")
+	if not name then
+		return nil
+	end
+	local code = views(source)
+	local positions = deprecatedCalls(code, lineStarts(source), name)
+	if #positions == 0 then
+		return nil
+	end
+	local parts, last = {}, 1
+	for _, pos in positions do
+		table.insert(parts, source:sub(last, pos - 1))
+		table.insert(parts, "task.")
+		last = pos
+	end
+	table.insert(parts, source:sub(last))
+	return table.concat(parts)
+end
+
+return Rules
+]]></ProtectedString></Properties></Item></Item></roblox>
