@@ -19,7 +19,7 @@
   </div>
   <script>
     const tl = gsap.timeline({ paused: true });
-    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger, immediateRender: false }, at);
+    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger }, at);
     const fadeOut = (sel, at, duration = 0.45) => tl.to(sel, { opacity: 0, duration, ease: "power1.inOut" }, at);
     const rise = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 120 }, { opacity: 1, y: 0, duration: 1.1, ease: "power3.out" }, at);
     const zoom = (sel, origin, scale, at, duration = 1.0) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power2.inOut" }, at); };

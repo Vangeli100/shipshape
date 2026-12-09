@@ -26,7 +26,7 @@ BASE = f"""
 
 HELPERS = """
     const tl = gsap.timeline({ paused: true });
-    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger, immediateRender: false }, at);
+    const fadeIn = (sel, at, stagger = 0.18, duration = 0.7) => tl.fromTo(sel, { opacity: 0 }, { opacity: 1, duration, ease: "power1.inOut", stagger }, at);
     const fadeOut = (sel, at, duration = 0.45) => tl.to(sel, { opacity: 0, duration, ease: "power1.inOut" }, at);
     const rise = (sel, at) => tl.fromTo(sel, { opacity: 0, y: 120 }, { opacity: 1, y: 0, duration: 1.1, ease: "power3.out" }, at);
     const zoom = (sel, origin, scale, at, duration = 1.0) => { tl.set(sel, { transformOrigin: origin }, at); tl.to(sel, { scale, duration, ease: "power2.inOut" }, at); };
@@ -57,9 +57,8 @@ scene("open", """
     #op-name { margin-top: 34px; }
 """, clip("op", 0, 5, "mid", '<img id="op-mark" src="assets/mark.svg" alt="Shipshape"><div id="op-name" class="h xl">Shipshape</div><div id="op-line" class="sub">A safety check for your Roblox Studio scripts.</div>'),
 """
-    tl.fromTo("#op-mark", { opacity: 0, scale: 0.92 }, { opacity: 1, scale: 1, duration: 1.0, ease: "power2.out" }, 0.2);
-    fadeIn("#op-name", 0.8, 0, 0.8);
-    fadeIn("#op-line", 1.6, 0, 0.8);
+    tl.fromTo(["#op-mark", "#op-name"], { scale: 1.04 }, { scale: 1, duration: 2.2, ease: "power2.out" }, 0);
+    fadeIn("#op-line", 1.0, 0, 0.8);
     fadeOut("#op", 4.5);
 """)
 
