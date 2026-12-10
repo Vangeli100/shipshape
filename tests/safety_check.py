@@ -3,9 +3,8 @@ the internet, loads outside code, or touches money or teleports.
 
 It reads the code the way Roblox runs it (strings and comments removed, using Shipshape's own lexer),
 so the rule patterns Shipshape searches *for* don't count as Shipshape *using* them.
-Also checks that the published download is byte-for-byte the plugin built from this source.
 """
-import hashlib, pathlib, re, subprocess, sys
+import pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FORBIDDEN = {
@@ -54,15 +53,6 @@ def main():
                 line = code.count("\n", 0, m.start()) + 1
                 print(f"FAIL {f.name}:{line} uses {m.group(0)} ({why})")
                 ok = False
-    built = ROOT / "dist" / "Shipshape.rbxmx"
-    published = ROOT / "docs" / "download" / "Shipshape.rbxmx"
-    if built.exists() and published.exists():
-        a, b = (hashlib.sha256(p.read_bytes()).hexdigest() for p in (built, published))
-        if a != b:
-            print("FAIL docs/download/Shipshape.rbxmx is not the plugin built from src/ (run tools/build_plugin.py)")
-            ok = False
-        else:
-            print("download matches source, sha256", a)
     print("safety OK: no web requests, outside code, purchases or teleports" if ok else "safety FAILED")
     sys.exit(0 if ok else 1)
 

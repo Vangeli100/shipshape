@@ -1,6 +1,6 @@
 # Releasing Shipshape
 
-Shipshape ships in two places: the **Roblox Creator Store** (where most people will install it) and this repo's **website download**.
+Shipshape ships only on the **Roblox Creator Store**. There is no file download: the store is the one place to get it.
 
 ## Before every release
 
@@ -8,7 +8,6 @@ Shipshape ships in two places: the **Roblox Creator Store** (where most people w
 luau tests/run.luau
 python3 tests/run_fixtures.py
 python3 tools/build_plugin.py --install
-cp dist/Shipshape.rbxmx docs/download/
 ```
 
 Then restart Studio, open a place with some scripts, press **Check game**, and try Fix it, Why?, Ignore here, Hide and the Rules page.
@@ -32,7 +31,7 @@ Bump `Rules.VERSION` and add a CHANGELOG entry.
 ## Updates
 
 Insert the new `dist/Shipshape.rbxmx`, right-click the folder › **Publish as Plugin…**, and choose **overwrite** the existing Shipshape plugin.
-Studio updates installed copies automatically. Push the repo too, so the website download matches.
+Studio updates installed copies automatically. Push the repo too, so the public source matches.
 
 ## Selling (later)
 

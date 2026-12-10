@@ -20,5 +20,5 @@ jobs:
         run: python3 tests/run_fixtures.py
       - name: Build the plugin from source
         run: python3 tools/build_plugin.py
-      - name: Safety check (no web requests, outside code, purchases or teleports; download matches source)
+      - name: Safety check (no web requests, outside code, purchases or teleports)
         run: python3 tests/safety_check.py
