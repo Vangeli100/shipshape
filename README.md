@@ -1,9 +1,13 @@
-<p align="center"><img src="brand/icon-256.png" width="96" alt="Shipshape logo: a ship's load line"></p>
+<p align="center"><img src="brand/banner.png" alt="Shipshape: check your Roblox game before players do"></p>
 
 # Shipshape
 
 **Check your Roblox game before you launch.** A Roblox Studio plugin that finds exploitable remotes, broken
 developer-product purchases and unsafe DataStore saves. You get a score out of 100, and clicking an issue opens the script at that line.
+
+[![Tests](https://github.com/Vangeli100/shipshape/actions/workflows/tests.yml/badge.svg)](https://github.com/Vangeli100/shipshape/actions/workflows/tests.yml)
+[![Latest release](https://img.shields.io/github/v/release/Vangeli100/shipshape)](https://github.com/Vangeli100/shipshape/releases/latest)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2)](https://discord.gg/Nwfknayewn)
 
 **Download:** [latest release](https://github.com/Vangeli100/shipshape/releases/latest) · **Website:** https://vangeli100.github.io/shipshape/ · **Discord:** https://discord.gg/Nwfknayewn · Coming to the Creator Store soon.
 

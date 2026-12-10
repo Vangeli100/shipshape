@@ -1,0 +1,19 @@
+name: Idea for a new check or feature
+description: Suggest something Shipshape should catch or do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should Shipshape do?
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example code it should catch
+      render: lua
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?

@@ -1,0 +1,36 @@
+name: Wrong or missed result
+description: Shipshape flagged something that's fine, missed a real problem, or showed an error.
+labels: [bug]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options:
+        - It flagged something that's fine (false positive)
+        - It missed a real problem
+        - The plugin showed an error
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Check ID
+      description: Shown next to the issue, like D1 or S2. Leave empty for plugin errors.
+  - type: textarea
+    id: code
+    attributes:
+      label: A few lines of the code
+      description: Just enough to show the problem. Remove anything private.
+      render: lua
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Shipshape version
+      description: Plugins tab › Shipshape › About
