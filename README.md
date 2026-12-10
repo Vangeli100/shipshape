@@ -5,7 +5,7 @@
 **Check your Roblox game before you launch.** A Roblox Studio plugin that finds exploitable remotes, broken
 developer-product purchases and unsafe DataStore saves. You get a score out of 100, and clicking an issue opens the script at that line.
 
-**Download:** [latest release](https://github.com/Vangeli100/shipshape/releases/latest) · **Website:** https://vangeli100.github.io/shipshape/ · Coming to the Creator Store soon.
+**Download:** [latest release](https://github.com/Vangeli100/shipshape/releases/latest) · **Website:** https://vangeli100.github.io/shipshape/ · **Discord:** https://discord.gg/Nwfknayewn · Coming to the Creator Store soon.
 
 Free for now. It may become paid later.
 
