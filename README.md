@@ -9,7 +9,7 @@ developer-product purchases and unsafe DataStore saves. You get a score out of 1
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2)](https://discord.gg/Nwfknayewn)
 [![Creator Store](https://img.shields.io/badge/Roblox-Creator%20Store-B8342A)](https://create.roblox.com/store/asset/128158837676430/Shipshape)
 
-**Get it:** [Roblox Creator Store](https://create.roblox.com/store/asset/128158837676430/Shipshape) · **Website:** https://vangeli100.github.io/shipshape/ · **Discord:** https://discord.gg/Nwfknayewn
+**Get it:** [Roblox Creator Store](https://create.roblox.com/store/asset/128158837676430/Shipshape) · **Website:** https://vangeli100.github.io/shipshape/ · **Discord:** https://discord.gg/Nwfknayewn · **TikTok:** [@getshipshape](https://www.tiktok.com/@getshipshape)
 
 Free for now. It may become paid later.
 
