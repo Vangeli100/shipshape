@@ -236,13 +236,14 @@ test("v0.2: ignore comments", function()
 	expectNo(r, "D2")
 	assert(r.ignored == 1, "ignored count")
 	expectRule(scan("server", "-- shipshape: ignore D1\nlocal v = store:GetAsync(k)"), "D2")
-	local whole = scan("server", "--shipshape: ignore-file\nloadstring(x)()")
+	local whole = scan("server", "--shipshape: ignore-file\nwait(1)\nlocal v = store:GetAsync(k)")
 	assert(#whole.findings == 0 and #whole.skipped == 1, "ignore-file")
 end)
 
-test("v0.2: trusted libraries are skipped, code that uses them isn't", function()
+test("v0.2: library lookalikes skip save checks, code that uses them doesn't", function()
 	local lib = scan("module", "--[[\nMAD STUDIO (by loleris)\n-[ProfileStore]-\n]]\nlocal x = store:GetAsync(k)")
-	assert(#lib.findings == 0 and lib.skipped[1].reason:find("ProfileStore"), "ProfileStore skipped")
+	expectNo(lib, "D2")
+	expectRule(lib, "L1") -- not a released ProfileStore, so it's flagged as changed
 	expectRule(scan("server", "local ProfileStore = require(x)\nlocal v = store:GetAsync(k)"), "D2")
 end)
 
@@ -336,7 +337,7 @@ test("options.disabled turns rules off", function()
 end)
 
 test("every rule has catalogue info with examples", function()
-	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3", "A1" }
+	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3", "A1", "L1" }
 	for _, id in ids do
 		local info = Rules.RULE_BY_ID[id]
 		assert(info and info.name ~= "" and info.bad ~= "" and info.good ~= "", "missing info for " .. id)
@@ -418,6 +419,83 @@ test("findings sorted high before medium before low", function()
 	for i = 2, #r.findings do
 		assert(order[r.findings[i - 1].severity] <= order[r.findings[i].severity], "not sorted")
 	end
+end)
+
+-- Trusted libraries: only skipped when the code matches a released version ---------------------
+local T_SOURCE = require("./fixtures/libs/t_source")
+local function skippedPaths(report): { [string]: string }
+	local out = {}
+	for _, s in report.skipped do
+		out[s.path] = s.reason
+	end
+	return out
+end
+
+test("sha256 matches the standard test vectors", function()
+	assert(Rules.sha256("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "empty")
+	assert(Rules.sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "abc")
+	assert(Rules.sha256("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+		== "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "two blocks")
+	assert(Rules.sha256(string.rep("a", 1000)) == "41edece42d63e8d9bf515a9ba6932e1c20cbc9f5a5d134645adb5db1b9737ea3", "long")
+end)
+
+test("L1: an unedited copy of t is trusted and skipped", function()
+	local r = Rules.scan({ { path = "t", kind = "module", source = T_SOURCE } })
+	assert(skippedPaths(r).t == "Trusted library: t", "t should be skipped")
+	assert(#r.findings == 0, "real t produced findings")
+end)
+
+test("L1: line endings and trailing spaces don't break the match", function()
+	local messy = T_SOURCE:gsub("\n", "  \r\n")
+	local r = Rules.scan({ { path = "t", kind = "module", source = messy } })
+	assert(skippedPaths(r).t, "t with CRLF should still be trusted")
+end)
+
+test("L1: an edited copy of t is warned about and still checked", function()
+	local edited = T_SOURCE .. "\nrequire(1234567890)\n"
+	local r = Rules.scan({ { path = "t", kind = "module", source = edited } })
+	expectRule(r, "L1")
+	expectRule(r, "S4")
+	assert(not skippedPaths(r).t, "edited t must not be skipped")
+end)
+
+test("L1: a fake ProfileService header can't hide a backdoor", function()
+	local fake = "--[[ MAD STUDIO\n\tProfileService\n]]\nlocal ProfileService = {}\nloadstring(game:HttpGet(url))()\nreturn ProfileService"
+	local r = Rules.scan({ { path = "ProfileService", kind = "module", source = fake } })
+	expectRule(r, "L1")
+	expectRule(r, "S4")
+end)
+
+test("L1: a lookalike only gets exploit checks, not save or style checks", function()
+	local fake = "-- MAD STUDIO ProfileService\nlocal v = store:GetAsync(key)\nwait(1)\nreturn {}"
+	local r = Rules.scan({ { path = "ProfileService", kind = "module", source = fake } })
+	expectRule(r, "L1")
+	expectNo(r, "D2")
+	expectNo(r, "P1")
+end)
+
+test("L1: no warning for libraries Shipshape has no fingerprints for", function()
+	local suphi = "-- Suphi's DataStore module\nlocal DataStore = {}\nreturn DataStore"
+	local r = Rules.scan({ { path = "DataStore", kind = "module", source = suphi } })
+	expectNo(r, "L1")
+	expectRule(Rules.scan({ { path = "DataStore", kind = "module", source = suphi .. "\nloadstring(s)()" } }), "S4")
+end)
+
+test("L1: normal scripts that mention a library are not lookalikes", function()
+	local r = scan("server", 'local ProfileStore = require(game.ServerScriptService.ProfileStore)\nlocal Store = ProfileStore.New("PlayerData", {})')
+	expectNo(r, "L1")
+end)
+
+test("S4: ignore comments can't hide a backdoor", function()
+	expectRule(scan("server", "-- shipshape: ignore\nloadstring(s)()"), "S4")
+	expectRule(scan("server", "-- shipshape: ignore S4\nlocal m = require(1234567890)"), "S4")
+	expectNo(scan("server", "-- shipshape: ignore P1\nwait(1)"), "P1")
+end)
+
+test("S4: ignore-file still checks for backdoors, and nothing else", function()
+	local r = scan("server", "-- shipshape: ignore-file\nwait(1)\nlocal m = require(1234567890)")
+	expectRule(r, "S4")
+	expectNo(r, "P1")
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))

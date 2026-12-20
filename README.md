@@ -21,6 +21,7 @@ Free for now. It may become paid later.
 | S3 | medium | The server calling `InvokeClient` |
 | S4 | high / medium | Backdoor patterns: `loadstring`, `require(<asset id>)`, `getfenv`/`setfenv` |
 | S5 | medium | LocalScripts changing leaderstats |
+| L1 | low | A file that looks like a trusted library (ProfileStore, Promise, t...) but doesn't match any released version |
 | M1 | high / medium | Purchases granted from `PromptProductPurchaseFinished`, or products sold with no `ProcessReceipt` |
 | M2 | medium | `ProcessReceipt` that never tracks `PurchaseId` |
 | M3 | medium | `ProcessReceipt` set in more than one script |
@@ -31,15 +32,16 @@ Free for now. It may become paid later.
 | P1 | low | Old `wait`/`spawn`/`delay`. **One-click fix** to `task.*` |
 | P2 | high | `while true do` loops that never wait |
 | P3 | low | `Instance.new(class, parent)` |
+| A1 | low | Animations loaded on the Humanoid instead of the Animator |
 
 Purchase rules follow Roblox's own receipt-audit guidance. Score: 100, minus 15 per high, 6 per medium, and up to 10 for low.
 These are pattern checks, not a full code review. A clean score doesn't make a game exploit-proof.
 
 ### Quiet on good code
-- **Trusted libraries are skipped:** ProfileStore, ProfileService, DataStore2, Suphi's DataStore Module, Lapis and Promise. A game that includes a session-locking library counts as handling shutdown saves.
+- **Trusted libraries are skipped, but only real ones.** ProfileStore, ProfileService, DataStore2, Lapis, Promise and t are skipped when the code matches a released version exactly (I check a SHA-256 hash against every version in each library's history, made by `tools/library_hashes.py`). Backdoors often pretend to be popular modules, so a file that looks like one but was changed gets an L1 warning and still gets the exploit checks. Suphi's DataStore Module gets the exploit checks too, since I don't have its versions yet. A game that includes a session-locking library counts as handling shutdown saves.
 - **Understands code, not just text:** strings and comments never trigger rules, and method *definitions* like `function Profile:SetAsync()` aren't calls.
 - **Sees wrappers:** a call inside `pcall(function() … end)`, or inside a function that's called through `pcall`/`retry` anywhere in the script, counts as wrapped.
-- **You decide:** `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin.
+- **You decide:** `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin. Comments in code can't hide a backdoor warning (S4), because a bad free model could include them too. Use Hide for that.
 
 ## Plugin features
 - Score with a verdict: *No big risks found*, *Fix these before launch*, or *Not safe to launch yet*.
@@ -63,7 +65,7 @@ Press **Get** on the [Creator Store page](https://create.roblox.com/store/asset/
 
 ## Develop
 ```
-luau tests/run.luau            # 48 rule tests (no Studio needed)
+luau tests/run.luau            # 58 rule tests (no Studio needed)
 python3 tests/run_fixtures.py  # the website demo must match the real rules
 python3 tests/safety_check.py  # no web requests, outside code, purchases or teleports
 python3 tools/build_plugin.py  # build dist/Shipshape.rbxmx (--install: into Studio, for testing)
