@@ -1,8 +1,9 @@
 from __future__ import annotations
 """Build Shipshape.rbxmx (a Roblox model file Studio loads as a local plugin) from src/.
 
-Usage: python3 tools/build_plugin.py [--install]
+Usage: python3 tools/build_plugin.py [--install] [--pro]
   --install  also copy it into ~/Documents/Roblox/Plugins (backs up any existing copy first)
+  --pro      build Shipshape Pro instead: adds the private modules from ../shipshape-pro/src
 """
 import pathlib, shutil, sys, time
 from xml.sax.saxutils import escape
@@ -24,27 +25,36 @@ def item(cls: str, ref: str, name: str, source: str | None = None, children: str
     return f'<Item class="{cls}" referent="{ref}"><Properties>{props}</Properties>{children}</Item>'
 
 
-def build() -> pathlib.Path:
+PRO_SRC = ROOT.parent / "shipshape-pro" / "src"
+PRO_DIST = ROOT.parent / "shipshape-pro" / "dist" / "ShipshapePro.rbxmx"
+
+
+def build(pro: bool = False) -> pathlib.Path:
     main = (ROOT / "src" / "Main.server.luau").read_text()
     rules = (ROOT / "src" / "Rules.luau").read_text()
-    tree = item("Folder", "RBX0", "Shipshape", None,
-                item("Script", "RBX1", "Main", main) + item("ModuleScript", "RBX2", "Rules", rules))
+    children = item("Script", "RBX1", "Main", main) + item("ModuleScript", "RBX2", "Rules", rules)
+    if pro:
+        for i, f in enumerate(sorted(PRO_SRC.glob("*.luau"))):
+            children += item("ModuleScript", f"RBXP{i}", f.stem, f.read_text())
+    tree = item("Folder", "RBX0", "ShipshapePro" if pro else "Shipshape", None, children)
     xml = ('<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
            'xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">'
            + tree + "</roblox>\n")
-    DIST.parent.mkdir(exist_ok=True)
-    DIST.write_text(xml)
-    return DIST
+    out = PRO_DIST if pro else DIST
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(xml)
+    return out
 
 
 if __name__ == "__main__":
-    out = build()
-    print("built", out.relative_to(ROOT), out.stat().st_size, "bytes")
+    pro = "--pro" in sys.argv
+    out = build(pro)
+    print("built", out, out.stat().st_size, "bytes")
     if "--install" in sys.argv:
-        dest = pathlib.Path.home() / "Documents" / "Roblox" / "Plugins" / "Shipshape.rbxmx"
+        dest = pathlib.Path.home() / "Documents" / "Roblox" / "Plugins" / out.name
         if dest.exists():
-            backup = dest.with_name(f"Shipshape.backup-{time.strftime('%Y%m%d-%H%M%S')}.rbxmx.bak")
+            backup = dest.with_name(f"{out.stem}.backup-{time.strftime('%Y%m%d-%H%M%S')}.rbxmx.bak")
             shutil.copy2(dest, backup)
             print("backed up old plugin to", backup.name)
         shutil.copy2(out, dest)

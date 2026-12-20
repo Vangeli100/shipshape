@@ -8,6 +8,16 @@
 	It never checks on its own: when scripts change after a check it shows a notice, and you decide.
 ]]
 local Rules = require(script.Parent.Rules)
+-- Shipshape Pro ships as its own plugin with extra modules next to Rules. The free plugin doesn't include them.
+local ProModule = script.Parent:FindFirstChild("Pro")
+local Pro = if ProModule then require(ProModule).setup(Rules, require(script.Parent.Taint), require(script.Parent.ProRules)) else nil
+if Pro then
+	for _, r in Pro.RULES do
+		table.insert(Rules.RULES, r)
+		Rules.RULE_BY_ID[r.id] = r
+	end
+end
+local PRODUCT = if Pro then "Shipshape Pro" else "Shipshape"
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local ScriptEditorService = game:GetService("ScriptEditorService")
@@ -108,13 +118,13 @@ local function hideKey(f): string
 end
 
 -- Plugin chrome --------------------------------------------------------------------------------
-local toolbar = plugin:CreateToolbar("Shipshape")
-local button = toolbar:CreateButton("Shipshape", "Open Shipshape to check this game before you launch", ICON, "Shipshape")
+local toolbar = plugin:CreateToolbar(PRODUCT)
+local button = toolbar:CreateButton(PRODUCT, "Open " .. PRODUCT .. " to check this game before you launch", ICON, PRODUCT)
 button.ClickableWhenViewportHidden = true
 
 local widget = plugin:CreateDockWidgetPluginGui("ShipshapeWidget",
 	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 380, 600, 300, 340))
-widget.Title = "Shipshape"
+widget.Title = PRODUCT
 widget.Name = "Shipshape"
 
 -- Bindable shortcuts: File > Advanced > Customize Shortcuts, search "Shipshape"
@@ -123,6 +133,7 @@ local checkSelectionAction = plugin:CreatePluginAction("ShipshapeCheckSelection"
 local nextAction = plugin:CreatePluginAction("ShipshapeNextIssue", "Shipshape: Open next issue",
 	"Open the next issue in the list at its line. Bind it to a key in File > Advanced > Customize Shortcuts.", ICON, true)
 local toggleAction = plugin:CreatePluginAction("ShipshapeToggle", "Shipshape: Show or hide", "Show or hide the Shipshape window", ICON, true)
+local exportAction = plugin:CreatePluginAction("ShipshapeExport", "Shipshape: Export report", "Open a text report of the last check (never saved with the place)", ICON, true)
 
 -- Collecting scripts -------------------------------------------------------------------------------
 local function kindOf(s: LuaSourceContainer): string
@@ -1288,7 +1299,9 @@ local function renderSettings()
 	end, "Reset")
 
 	sectionTitle(o(), settingsView, "About")
-	autoLabel(o(), ("Shipshape %s, a plugin by Vangeli100. Free for now; it may become paid later. It reads your scripts only when you check, makes no web requests and never uploads your code. The source is public on GitHub: Vangeli100/shipshape."):format(Rules.VERSION),
+	autoLabel(o(), (if Pro
+		then "Shipshape Pro %s, by Vangeli100. Thanks for supporting it. It reads your scripts only when you check, makes no web requests and never uploads your code."
+		else "Shipshape %s, by Vangeli100. This free version is open source on GitHub (Vangeli100/shipshape). Shipshape Pro adds more checks: it follows client values across scripts, tests your remotes in a playtest, and maps every remote. It reads your scripts only when you check, makes no web requests and never uploads your code."):format(Rules.VERSION),
 		FONT, 12, P.dim, settingsView)
 	autoLabel(o(), "Shortcuts: File › Advanced › Customize Shortcuts, then search “Shipshape”.", FONT, 12, P.dim, settingsView)
 end
@@ -1611,6 +1624,18 @@ function run(newScope: string?, quiet: boolean?)
 		summary.Text = ("Reading scripts… %d"):format(n)
 	end)
 	local result = Rules.scan(scripts, { disabled = disabledRules() })
+	if Pro then
+		local ok, extra = pcall(Pro.scan, scripts, { disabled = disabledRules() })
+		if ok then
+			for _, f in extra.findings do
+				table.insert(result.findings, f)
+				result.counts[f.severity] += 1
+			end
+			result.score = Rules.score(result.findings)
+		else
+			warn("[Shipshape Pro] a Pro check failed: " .. tostring(extra))
+		end
+	end
 	if not quiet then
 		-- keep the sweep on screen long enough to read as "checked", even in tiny games
 		local left = 0.45 - (os.clock() - started)
@@ -1777,6 +1802,9 @@ checkAction.Triggered:Connect(function()
 end)
 checkSelectionAction.Triggered:Connect(function()
 	run("selection")
+end)
+exportAction.Triggered:Connect(function()
+	exportReport()
 end)
 toggleAction.Triggered:Connect(function()
 	widget.Enabled = not widget.Enabled
