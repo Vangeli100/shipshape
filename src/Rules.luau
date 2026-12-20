@@ -908,7 +908,7 @@ table.insert(perScript, function(c: Ctx): { Finding }
 			if writesRaw(body, arg) then
 				table.insert(out, finding("S2", "high", c.s, line,
 					"Remote handler puts a client-sent value (" .. arg .. ") straight into a .Value",
-					"Exploiters can send any number. Only accept *what* the player wants (like an item id), look up the amount on the server, and check it."))
+					"Exploiters can send any number. Only accept what the player wants (like an item id), look up the amount on the server, and check it."))
 			end
 		end
 		if not checked then

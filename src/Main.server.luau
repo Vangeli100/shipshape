@@ -34,6 +34,9 @@ local function undoKey(): string
 	return if keyboard == "mac" then "Cmd+Z" elseif keyboard == "windows" then "Ctrl+Z" else "Ctrl+Z (Cmd+Z on Mac)"
 end
 local ICON = "rbxassetid://133310152038260" -- brand/icon-64.png, uploaded 2026-12-08
+if Pro then
+	ICON = "rbxassetid://139306364610399" -- shipshape-pro/brand/icon-pro-64.png (gold P badge), uploaded 2026-12-20
+end
 local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack", "Lighting", "SoundService" }
 local REPORT_NAME = "ShipshapeReport"
 
@@ -75,6 +78,19 @@ local function palette()
 		track = themeColor(Enum.StudioStyleGuideColor.ScrollBarBackground),
 	}
 end
+-- Shipshape Pro has its own look: a navy header and a gold accent instead of Studio's blue.
+local PRO_GOLD = Color3.fromRGB(242, 196, 92)
+local PRO_GOLD_DARK = Color3.fromRGB(168, 118, 12) -- for gold text on light backgrounds
+if Pro then
+	local basePalette = palette
+	palette = function()
+		local p = basePalette()
+		local dark = p.bg.R + p.bg.G + p.bg.B < 1.5
+		p.accent = if dark then PRO_GOLD else PRO_GOLD_DARK
+		p.accentText = if dark then BRAND.navy else Color3.new(1, 1, 1)
+		return p
+	end
+end
 local P = palette()
 
 -- Motion -----------------------------------------------------------------------------------
@@ -109,7 +125,10 @@ local showHidden: boolean = setting("showHidden", false)
 local previewFixes: boolean = setting("previewFixes", true)
 local zoom: number = setting("zoom", 1) -- 1, 1.15 or 1.3
 local checkOnOpen: boolean = setting("checkOnOpen", false)
-local tab: string = setting("tab", "issues") -- "issues" | "checks" | "settings"
+local tab: string = setting("tab", "issues") -- "issues" | "tools" (Pro) | "checks" | "settings"
+if tab == "tools" and not Pro then
+	tab = "issues"
+end
 local function disabledRules(): { [string]: boolean }
 	return setting("disabled:" .. placeKey(), {})
 end
@@ -121,15 +140,9 @@ end
 local toolbar = plugin:CreateToolbar(PRODUCT)
 local button = toolbar:CreateButton(PRODUCT, "Open " .. PRODUCT .. " to check this game before you launch", ICON, PRODUCT)
 button.ClickableWhenViewportHidden = true
-if Pro and script.Parent:FindFirstChild("ProUI") then
-	task.spawn(function()
-		local ok, err = pcall(function()
-			require(script.Parent.ProUI).start(plugin, toolbar, Rules, ICON)
-		end)
-		if not ok then
-			warn("[Shipshape Pro] tools failed to start: " .. tostring(err))
-		end
-	end)
+local ProUI = if Pro and script.Parent:FindFirstChild("ProUI") then require(script.Parent.ProUI) else nil
+if ProUI and game:GetService("RunService"):IsRunning() and game:GetService("RunService"):IsServer() then
+	pcall(ProUI.serverSetup) -- lets the exploit tester see server errors during a playtest
 end
 
 local widget = plugin:CreateDockWidgetPluginGui("ShipshapeWidget",
@@ -333,17 +346,35 @@ local function applyZoom()
 end
 applyZoom()
 
-local header = new("Frame", { Size = UDim2.new(1, 0, 0, 78), BackgroundTransparency = 1, Parent = root },
-	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 14) }) })
+-- Pro: a navy band across the top with the name and a gold Pro badge, so it never looks like the free plugin.
+local STRIP = if Pro then 28 else 0 -- name row above the score
+local BAND = if Pro then 12 else 0 -- navy under the gauge
+local header = new("Frame", { Size = UDim2.new(1, 0, 0, 78 + STRIP + BAND), BackgroundColor3 = BRAND.navy, BackgroundTransparency = if Pro then 0 else 1,
+	BorderSizePixel = 0, Parent = root },
+	{ new("UIPadding", { PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 14 + STRIP) }) })
+if Pro then
+	new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 2), BackgroundColor3 = PRO_GOLD,
+		BorderSizePixel = 0, ZIndex = 2, Parent = header })
+end
 local scoreTile = new("Frame", { Size = UDim2.fromOffset(64, 52), BackgroundColor3 = BRAND.safe, BackgroundTransparency = 1, Parent = header }, { corner(12) })
 local scoreLabel = label({ Size = UDim2.fromScale(1, 1), FontFace = FONT_BLACK, TextSize = 34, Text = "", TextXAlignment = Enum.TextXAlignment.Center, Parent = scoreTile })
 local verdict = label({ Position = UDim2.fromOffset(78, 3), Size = UDim2.new(1, -196, 0, 22), FontFace = FONT_BOLD, TextSize = 17,
-	Text = "Ready when you are", TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = header })
+	Text = "Not checked yet", TextTruncate = Enum.TextTruncate.AtEnd, TextWrapped = false, Parent = header })
 local summary = label({ Position = UDim2.fromOffset(78, 26), Size = UDim2.new(1, -196, 0, 30), TextSize = 12,
 	TextYAlignment = Enum.TextYAlignment.Top, Text = "", Parent = header })
 local scanButton = pillButton("Check game", true, header, 32)
 scanButton.AnchorPoint = Vector2.new(1, 0)
 scanButton.Position = UDim2.new(1, 0, 0, 10)
+
+if Pro then
+	local strip = hlist(root, { Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 20), ZIndex = 3 })
+	mark(18, strip, { LayoutOrder = 1 })
+	label({ LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 20), FontFace = FONT_BOLD, TextSize = 14,
+		TextWrapped = false, TextColor3 = BRAND.white, Text = "Shipshape", Parent = strip })
+	new("TextLabel", { LayoutOrder = 3, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), FontFace = FONT_BLACK, TextSize = 12,
+		BackgroundColor3 = PRO_GOLD, TextColor3 = BRAND.navy, Text = "PRO", Parent = strip },
+		{ corner(5), new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
+end
 
 -- Score gauge: fills to the score; slides back and forth while a check runs.
 local gauge = new("Frame", { Position = UDim2.new(0, 14, 0, 78), Size = UDim2.new(1, -28, 0, 4), BorderSizePixel = 0, ClipsDescendants = true, Parent = root },
@@ -353,16 +384,22 @@ local gaugeFill = new("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel =
 -- Tabs: Issues / Checks / Settings, with an underline that slides to the open tab.
 local TAB_Y = 88 -- moved down by layout() when the window is narrow
 local tabBar = new("Frame", { Position = UDim2.fromOffset(14, TAB_Y), Size = UDim2.new(1, -28, 0, 32), BackgroundTransparency = 1, Parent = root },
-	{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 18), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	{ new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, if ProUI then 15 else 18), SortOrder = Enum.SortOrder.LayoutOrder }) })
 local tabLine = new("Frame", { Position = UDim2.fromOffset(0, TAB_Y + 31), Size = UDim2.new(1, 0, 0, 1), BorderSizePixel = 0, Parent = root })
 local tabMarker = new("Frame", { Position = UDim2.fromOffset(14, TAB_Y + 29), Size = UDim2.fromOffset(40, 3), BorderSizePixel = 0, ZIndex = 2, Parent = root }, { corner(2) })
 local tabButtons: { [string]: TextButton } = {}
-for i, id in { "issues", "checks", "settings" } do
+local TAB_IDS = if ProUI then { "issues", "tools", "checks", "settings" } else { "issues", "checks", "settings" }
+for i, id in TAB_IDS do
 	tabButtons[id] = new("TextButton", { LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 30), BackgroundTransparency = 1,
 		FontFace = FONT_BOLD, TextSize = 14, Text = "", Parent = tabBar })
 end
 
-local filterBar = hlist(root, { Position = UDim2.fromOffset(14, 130), Size = UDim2.new(1, -28, 0, 28) })
+local filterBar = hlist(root, { Position = UDim2.fromOffset(14, 130), Size = UDim2.new(1, -28, 0, 28), ClipsDescendants = true })
+do
+	local l = filterBar:FindFirstChildOfClass("UIListLayout")
+	l.Wraps = false
+	l.Padding = UDim.new(0, 5)
+end
 local search = new("TextBox", {
 	Position = UDim2.fromOffset(14, 164), Size = UDim2.new(1, -28, 0, 28), FontFace = FONT, TextSize = 14, Text = "",
 	PlaceholderText = "Search issues or scripts…", ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, Parent = root,
@@ -386,6 +423,8 @@ local rulesView = scroller(PAGE_TOP)
 rulesView.Visible = false
 local settingsView = scroller(PAGE_TOP)
 settingsView.Visible = false
+local toolsView = new("Frame", { Position = UDim2.fromOffset(0, PAGE_TOP), Size = UDim2.new(1, 0, 1, -PAGE_TOP), BackgroundTransparency = 1,
+	Visible = false, Parent = root })
 
 -- "Scripts changed" notice: slides down over the top of the list.
 local noticeClip = new("Frame", { Position = UDim2.fromOffset(0, LIST_TOP - 2), Size = UDim2.new(1, 0, 0, 46), BackgroundTransparency = 1,
@@ -403,7 +442,7 @@ label({ AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 0), Siz
 local function layout()
 	narrow = root.AbsoluteSize.X > 0 and root.AbsoluteSize.X / zoom < 360
 	local push = if narrow then 40 else 0
-	header.Size = UDim2.new(1, 0, 0, 78 + push)
+	header.Size = UDim2.new(1, 0, 0, 78 + push + STRIP + BAND)
 	if narrow then
 		scanButton.AnchorPoint = Vector2.new(0, 0)
 		scanButton.AutomaticSize = Enum.AutomaticSize.None
@@ -415,7 +454,8 @@ local function layout()
 		scanButton.Size = UDim2.fromOffset(0, 32)
 		scanButton.Position = UDim2.new(1, 0, 0, 10)
 	end
-	gauge.Position = UDim2.new(0, 14, 0, 78 + push)
+	gauge.Position = UDim2.new(0, 14, 0, 78 + push + STRIP)
+	push += STRIP + BAND
 	TAB_Y = 88 + push
 	tabBar.Position = UDim2.fromOffset(14, TAB_Y)
 	tabLine.Position = UDim2.fromOffset(0, TAB_Y + 31)
@@ -427,6 +467,8 @@ local function layout()
 		v.Position = UDim2.fromOffset(0, PAGE_TOP)
 		v.Size = UDim2.new(1, 0, 1, -PAGE_TOP - FOOT)
 	end
+	toolsView.Position = UDim2.fromOffset(0, PAGE_TOP)
+	toolsView.Size = UDim2.new(1, 0, 1, -PAGE_TOP)
 	noticeClip.Position = UDim2.fromOffset(0, LIST_TOP - 2)
 end
 
@@ -477,6 +519,7 @@ local function verdictFor(score: number)
 end
 
 local render, run, rescore, popup
+local proTools = nil -- the Pro Tools tab, once mounted
 
 scoreValue.Changed:Connect(function(v)
 	scoreLabel.Text = tostring(math.round(v))
@@ -581,7 +624,7 @@ end
 for i, id in { "all", "high", "medium", "low" } do
 	local c = new("TextButton", { LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 24), FontFace = FONT_BOLD,
 		TextSize = 12, AutoButtonColor = true, Text = "", Parent = filterBar },
-		{ corner(12), new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }) })
+		{ corner(12), new("UIPadding", { PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9) }) })
 	c.Activated:Connect(function()
 		filter = id
 		render()
@@ -895,7 +938,7 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 		TextWrapped = false, TextColor3 = BRAND[f.severity], Text = SEVERITY_LABEL[f.severity] .. "  ·  " .. f.rule, Parent = tagRow })
 	local function badge(order2: number, text: string, color: Color3)
 		new("TextLabel", { LayoutOrder = order2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 16), FontFace = FONT_BOLD, TextSize = 11,
-			BackgroundColor3 = color, TextColor3 = BRAND.white, Text = text, Parent = tagRow },
+			BackgroundColor3 = color, TextColor3 = if color == P.accent then P.accentText else BRAND.white, Text = text, Parent = tagRow },
 			{ corner(4), new("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5) }) })
 	end
 	if newKeys[key] then
@@ -1037,14 +1080,10 @@ local function groupHeader(order: number, path: string, count: number, worst: st
 	return isCollapsed
 end
 
+-- The time of the last check, like "at 4:05 PM". A fixed time never goes stale the way "21s ago" did.
+local checkedAt = ""
 local function ago(): string
-	local s = os.clock() - lastChecked
-	if s < 5 then
-		return "just now"
-	elseif s < 60 then
-		return math.floor(s) .. "s ago"
-	end
-	return math.floor(s / 60) .. "m ago"
+	return checkedAt
 end
 
 -- Before the first check: a calm start screen instead of checking on its own.
@@ -1332,10 +1371,19 @@ function render()
 	(notice:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = BRAND.medium
 	noticeText.TextColor3 = P.text
 	verdict.TextColor3, summary.TextColor3, footer.TextColor3 = P.text, P.dim, P.dim
+	if Pro then
+		verdict.TextColor3, summary.TextColor3 = BRAND.white, Color3.fromRGB(176, 196, 208)
+		gauge.BackgroundColor3 = Color3.fromRGB(38, 70, 92)
+	end
 
 	local onIssues = tab == "issues"
 	rulesView.Visible = tab == "checks"
 	settingsView.Visible = tab == "settings"
+	toolsView.Visible = tab == "tools"
+	if tab == "tools" and proTools then
+		proTools.render()
+	end
+	footer.Visible = tab ~= "tools"
 	list.Visible = onIssues
 	filterBar.Visible = report ~= nil and onIssues
 	search.Visible = report ~= nil and onIssues
@@ -1356,6 +1404,9 @@ function render()
 	tabButtons.issues.Text = if report then ("Issues  %d"):format(visibleCount) else "Issues"
 	tabButtons.checks.Text = if offNow > 0 then ("Checks  %d/%d"):format(#Rules.RULES - offNow, #Rules.RULES) else "Checks"
 	tabButtons.settings.Text = "Settings"
+	if tabButtons.tools then
+		tabButtons.tools.Text = "Tools"
+	end
 	for id, b in tabButtons do
 		b.TextColor3 = if id == tab then P.text else P.dim
 	end
@@ -1380,7 +1431,7 @@ function render()
 		scoreTile.BackgroundTransparency = 1
 		verdict.Position, summary.Position = UDim2.fromOffset(0, 3), UDim2.fromOffset(0, 26)
 		verdict.Size, summary.Size = UDim2.new(1, if narrow then 0 else -118, 0, 22), UDim2.new(1, if narrow then 0 else -118, 0, 30)
-		verdict.Text = "Ready when you are"
+		verdict.Text = "Not checked yet"
 		summary.Text = "Press Check game to start."
 		gaugeFill.Size = UDim2.fromScale(0, 1)
 		footer.Text = "Shortcuts: File › Advanced › Customize Shortcuts › “Shipshape”."
@@ -1405,10 +1456,10 @@ function render()
 	end
 	for id, c in filterChips do
 		local active = filter == id
-		c.Text = (if id == "all" then "All" else SEVERITY_LABEL[id]) .. "  " .. counts[id]
+		c.Text = (if id == "all" then "All" elseif id == "medium" and narrow then "Med" else SEVERITY_LABEL[id]) .. " " .. counts[id]
 		tween(c, QUICK, {
 			BackgroundColor3 = if active then (if id == "all" then P.accent else BRAND[id]) else P.button,
-			TextColor3 = if active then Color3.new(1, 1, 1) else P.buttonText,
+			TextColor3 = if active then (if id == "all" then P.accentText else Color3.new(1, 1, 1)) else P.buttonText,
 		})
 	end
 
@@ -1558,6 +1609,26 @@ function render()
 		autoLabel(order, "How the score works: start at 100, minus 15 per high and 6 per medium issue, and up to 10 for low ones. Hidden issues and checks you turned off don't count.",
 			FONT, 12, P.dim, list)
 	end
+	if onIssues then
+		order += 1
+		autoLabel(order, "Results may not always be accurate. Shipshape can miss problems, and it can flag code that's actually fine. Treat each issue as a hint and check it yourself.",
+			FONT, 12, P.dim, list)
+		if not Pro then
+			order += 1
+			local c = new("Frame", { LayoutOrder = order, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = BRAND.navy, Parent = list }, {
+				corner(8), new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }),
+				new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }),
+			})
+			local top = hlist(c, { LayoutOrder = 1, Size = UDim2.new(1, 0, 0, 20) })
+			label({ LayoutOrder = 1, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 20), FontFace = FONT_BOLD, TextSize = 14,
+				TextWrapped = false, TextColor3 = BRAND.white, Text = "Shipshape", Parent = top })
+			new("TextLabel", { LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), FontFace = FONT_BLACK, TextSize = 12,
+				BackgroundColor3 = PRO_GOLD, TextColor3 = BRAND.navy, Text = "PRO", Parent = top },
+				{ corner(5), new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
+			autoLabel(2, "Coming soon. Pro follows what players send through your scripts, tests your remotes like an exploiter would, maps every remote, scans models you insert, and adds 8 more checks.",
+				FONT, 13, Color3.fromRGB(196, 212, 222), c)
+		end
+	end
 
 	local bits = {}
 	for _, s in report.skipped do
@@ -1697,6 +1768,8 @@ function run(newScope: string?, quiet: boolean?)
 
 	report = result
 	lastChecked = os.clock()
+	local t = os.date("*t")
+	checkedAt = ("at %d:%02d %s"):format((t.hour - 1) % 12 + 1, t.min, if t.hour < 12 then "AM" else "PM")
 	table.clear(changed)
 	busy = false
 	stopLoading()
@@ -1758,6 +1831,31 @@ for id, b in tabButtons do
 	b.Activated:Connect(function()
 		setTab(id)
 	end)
+end
+if ProUI then
+	local ok, mounted = pcall(ProUI.mount, toolsView, {
+		new = new, label = label, autoLabel = autoLabel, pillButton = pillButton, corner = corner, hlist = hlist,
+		BRAND = BRAND, FONT = FONT, FONT_BOLD = FONT_BOLD, FONT_CODE = FONT_CODE, palette = palette,
+		tween = tween, QUICK = QUICK, plugin = plugin, Rules = Rules, showToast = showToast,
+		openTools = function()
+			widget.Enabled = true
+			if tab == "tools" then
+				render()
+			else
+				setTab("tools")
+			end
+		end,
+	})
+	if ok then
+		proTools = mounted
+		-- Left on Tools › Exploit test before pressing Play? Open the playtest copy of the window, ready to start.
+		local RunService = game:GetService("RunService")
+		if RunService:IsRunning() and RunService:IsClient() and tab == "tools" and plugin:GetSetting("toolsView") == "exploit" then
+			widget.Enabled = true
+		end
+	else
+		warn("[Shipshape Pro] the Tools tab failed to start: " .. tostring(mounted))
+	end
 end
 
 -- Wiring -------------------------------------------------------------------------------------------------
