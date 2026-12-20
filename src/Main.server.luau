@@ -121,6 +121,16 @@ end
 local toolbar = plugin:CreateToolbar(PRODUCT)
 local button = toolbar:CreateButton(PRODUCT, "Open " .. PRODUCT .. " to check this game before you launch", ICON, PRODUCT)
 button.ClickableWhenViewportHidden = true
+if Pro and script.Parent:FindFirstChild("ProUI") then
+	task.spawn(function()
+		local ok, err = pcall(function()
+			require(script.Parent.ProUI).start(plugin, toolbar, Rules, ICON)
+		end)
+		if not ok then
+			warn("[Shipshape Pro] tools failed to start: " .. tostring(err))
+		end
+	end)
+end
 
 local widget = plugin:CreateDockWidgetPluginGui("ShipshapeWidget",
 	DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Right, false, false, 380, 600, 300, 340))
