@@ -1584,4 +1584,13 @@ function Rules.insertIgnore(source: string, line: number, rule: string): string
 	return table.concat(lines, "\n")
 end
 
+-- Shared helpers for add-ons that build on the same lexer (one source of truth for parsing).
+Rules.internal = {
+	views = views,
+	lineStarts = lineStarts,
+	lineAt = lineAt,
+	esc = esc,
+	detectLibrary = detectLibrary,
+}
+
 return Rules
