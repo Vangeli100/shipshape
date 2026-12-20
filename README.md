@@ -9,9 +9,20 @@ developer-product purchases and unsafe DataStore saves. You get a score out of 1
 [![Discord](https://img.shields.io/badge/Discord-join-5865F2)](https://discord.gg/Nwfknayewn)
 [![Creator Store](https://img.shields.io/badge/Roblox-Creator%20Store-B8342A)](https://create.roblox.com/store/asset/128158837676430/Shipshape)
 
-**Get it:** [Roblox Creator Store](https://create.roblox.com/store/asset/128158837676430/Shipshape) · **Website:** https://vangeli100.github.io/shipshape/ · **Discord:** https://discord.gg/Nwfknayewn · **TikTok:** [@getshipshape](https://www.tiktok.com/@getshipshape)
+- Get it: [Roblox Creator Store](https://create.roblox.com/store/asset/128158837676430/Shipshape)
+- Website: https://vangeli100.github.io/shipshape/
+- Discord: https://discord.gg/Nwfknayewn
+- TikTok: [@getshipshape](https://www.tiktok.com/@getshipshape)
 
-Free for now. It may become paid later.
+This version is free and open source (MIT), and it stays that way.
+
+## Free and Pro
+Shipshape Pro is a separate plugin with deeper checks. It will cost $14.99 and it's coming soon. Pro adds:
+- Tracking values a player sends through your scripts and modules into coins, saves, damage and teleports
+- An exploit tester that fires your own remotes with bad values in a Studio playtest (never in live games)
+- A remote map, a model scanner, and 8 more checks (NaN bypasses, unfiltered chat, secrets in code, and more)
+
+Pro's code isn't in this repo. Everything in this repo stays free.
 
 ## What it checks
 | Rule | Severity | Finds |
@@ -38,10 +49,10 @@ Purchase rules follow Roblox's own receipt-audit guidance. Score: 100, minus 15 
 These are pattern checks, not a full code review. A clean score doesn't make a game exploit-proof.
 
 ### Quiet on good code
-- **Trusted libraries are skipped, but only real ones.** ProfileStore, ProfileService, DataStore2, Lapis, Promise and t are skipped when the code matches a released version exactly (I check a SHA-256 hash against every version in each library's history, made by `tools/library_hashes.py`). Backdoors often pretend to be popular modules, so a file that looks like one but was changed gets an L1 warning and still gets the exploit checks. Suphi's DataStore Module gets the exploit checks too, since I don't have its versions yet. A game that includes a session-locking library counts as handling shutdown saves.
-- **Understands code, not just text:** strings and comments never trigger rules, and method *definitions* like `function Profile:SetAsync()` aren't calls.
-- **Sees wrappers:** a call inside `pcall(function() … end)`, or inside a function that's called through `pcall`/`retry` anywhere in the script, counts as wrapped.
-- **You decide:** `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin. Comments in code can't hide a backdoor warning (S4), because a bad free model could include them too. Use Hide for that.
+- Trusted libraries are skipped, but only real ones. ProfileStore, ProfileService, DataStore2, Lapis, Promise and t are skipped when the code matches a released version exactly (I check a SHA-256 hash against every version in each library's history, made by `tools/library_hashes.py`). Backdoors often pretend to be popular modules, so a file that looks like one but was changed gets an L1 warning and still gets the exploit checks. Suphi's DataStore Module gets the exploit checks too, since I don't have its versions yet. A game that includes a session-locking library counts as handling shutdown saves.
+- Strings and comments never trigger rules, and method *definitions* like `function Profile:SetAsync()` aren't calls.
+- A call inside `pcall(function() … end)`, or inside a function that's called through `pcall`/`retry` anywhere in the script, counts as wrapped.
+- You can add `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin. Comments in code can't hide a backdoor warning (S4), because a bad free model could include them too. Use Hide for that.
 
 ## Plugin features
 - Score with a verdict: *No big risks found*, *Fix these before launch*, or *Not safe to launch yet*.

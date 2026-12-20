@@ -1,8 +1,10 @@
 # Changelog
-## Unreleased
+## 0.7.0 (2026-12-20)
 - **Security fix:** a script could get Shipshape to skip it by putting a library name like "MAD STUDIO ProfileService" in a comment, which also skipped the backdoor check. Now a library is only skipped when its code matches a released version exactly (SHA-256 of 465 known versions of ProfileStore, ProfileService, DataStore2, Lapis, Promise and t).
 - New check L1: a file that looks like a trusted library but was changed. It still gets the exploit checks (S1 to S5).
 - `-- shipshape: ignore` and `ignore-file` comments can no longer hide a backdoor warning (S4). Hide in the plugin still works.
+- New shortcut: "Shipshape: Export report" (File > Advanced > Customize Shortcuts).
+- About now explains the free version and Shipshape Pro (coming soon, $14.99, a separate plugin).
 
 ## 0.6.1 (2026-12-09)
 - The backdoor rule's example is now described in words, so the plugin no longer contains code that looks like a backdoor.
