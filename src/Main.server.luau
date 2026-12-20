@@ -18,6 +18,7 @@ if Pro then
 	end
 end
 local PRODUCT = if Pro then "Shipshape Pro" else "Shipshape"
+local ProFix = if Pro and script.Parent:FindFirstChild("ProFix") then require(script.Parent.ProFix) else nil
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local ScriptEditorService = game:GetService("ScriptEditorService")
@@ -35,7 +36,7 @@ local function undoKey(): string
 end
 local ICON = "rbxassetid://133310152038260" -- brand/icon-64.png, uploaded 2026-12-08
 if Pro then
-	ICON = "rbxassetid://139306364610399" -- shipshape-pro/brand/icon-pro-64.png (gold P badge), uploaded 2026-12-20
+	ICON = "rbxassetid://125393805932649" -- shipshape-pro/brand/icon-pro-64.png (gold plus badge), uploaded 2026-12-20
 end
 local SCAN_ROOTS = { "Workspace", "ServerScriptService", "ServerStorage", "ReplicatedStorage", "ReplicatedFirst", "StarterPlayer", "StarterGui", "StarterPack", "Lighting", "SoundService" }
 local REPORT_NAME = "ShipshapeReport"
@@ -80,14 +81,17 @@ local function palette()
 end
 -- Shipshape Pro has its own look: a navy header and a gold accent instead of Studio's blue.
 local PRO_GOLD = Color3.fromRGB(242, 196, 92)
-local PRO_GOLD_DARK = Color3.fromRGB(168, 118, 12) -- for gold text on light backgrounds
 if Pro then
 	local basePalette = palette
+	-- Pro is always navy and gold, in light and dark Studio, so it never looks like the free version.
 	palette = function()
 		local p = basePalette()
-		local dark = p.bg.R + p.bg.G + p.bg.B < 1.5
-		p.accent = if dark then PRO_GOLD else PRO_GOLD_DARK
-		p.accentText = if dark then BRAND.navy else Color3.new(1, 1, 1)
+		local rgb = Color3.fromRGB
+		p.bg, p.card, p.cardHover = rgb(10, 26, 40), rgb(19, 43, 62), rgb(27, 56, 79)
+		p.code, p.codeText, p.border = rgb(7, 19, 30), rgb(222, 230, 237), rgb(36, 66, 90)
+		p.text, p.dim = rgb(240, 244, 247), rgb(164, 184, 200)
+		p.button, p.buttonText, p.track = rgb(29, 59, 83), rgb(240, 244, 247), rgb(29, 56, 78)
+		p.accent, p.accentText = PRO_GOLD, BRAND.navy
 		return p
 	end
 end
@@ -809,11 +813,13 @@ local function openSheet(title: string, note: string, changes, applyText: string
 			corner(6), new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
 			new("UIPadding", { PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8) }) })
 		autoLabel(1, shortName(ch.path) .. "  ·  line " .. ch.line, FONT_BOLD, 11, P.dim, box)
-		autoLabel(2, "−  " .. (ch.before:gsub("^%s+", "")), FONT_CODE, 12, BRAND.high, box)
+		if ch.before then
+			autoLabel(2, "−  " .. (ch.before:gsub("^%s+", "")), FONT_CODE, 12, BRAND.high, box)
+		end
 		autoLabel(3, "+  " .. (ch.after:gsub("^%s+", "")), FONT_CODE, 12, BRAND.safe, box)
 	end
 	z(scroll)
-	z(autoLabel(4, ("Nothing else in your scripts changes. %s undoes it."):format(undoKey()), FONT, 12, P.dim, sheetCard))
+	z(autoLabel(4, ("Nothing else in your scripts changes. %s undoes it. Check the limits fit your game."):format(undoKey()), FONT, 12, P.dim, sheetCard))
 	local row = hlist(sheetCard, { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 32) })
 	local apply = pillButton(applyText, true, row, 30)
 	apply.LayoutOrder = 1
@@ -890,6 +896,36 @@ local function fixOne(f)
 		changes, "Fix it", go)
 end
 
+-- Shipshape Pro: fixes that add check lines or rewrite deprecated calls (see ProFix). Shown first, like Fix it.
+local function proChanges(f)
+	if not ProFix or f.fixable then
+		return {}
+	end
+	local inst = instancesByPath[f.path]
+	local src = inst and sourceOf(inst)
+	return if src then ProFix.preview(src, f, Rules.internal) else {}
+end
+
+local function proFixOne(f)
+	local changes = proChanges(f)
+	if #changes == 0 then
+		showToast("This changed since the check. Check again.", BRAND.medium)
+		return
+	end
+	local shown = {}
+	for i, ch in changes do
+		table.insert(shown, { path = f.path, line = if ch.insert then ch.line + i else ch.line, before = ch.before, after = ch.after })
+	end
+	local adds = changes[1].insert
+	openSheet("Fix " .. f.rule .. " in " .. shortName(f.path) .. "?",
+		if adds then "Shipshape Pro adds these checks at the top of the handler:" else "These lines change:", shown, "Fix it", function()
+			editScript(f, "Pro fix " .. f.rule, function(old)
+				local now = ProFix.preview(old, f, Rules.internal)
+				return if #now > 0 then ProFix.apply(old, now) else nil
+			end, "Fixed " .. f.rule .. " in " .. shortName(f.path))
+		end)
+end
+
 local function openScript(f)
 	local inst = instancesByPath[f.path]
 	if inst then
@@ -944,7 +980,8 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 	if newKeys[key] then
 		badge(2, "NEW", BRAND.safe)
 	end
-	if f.fixable then
+	local proFixes = if compact then {} else proChanges(f)
+	if f.fixable or #proFixes > 0 then
 		badge(3, "1-click fix", P.accent)
 	end
 	if isHidden then
@@ -958,7 +995,9 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 	if not compact then
 		autoLabel(4, f.fix, FONT, 13, P.dim, body)
 		local info = Rules.RULE_BY_ID[f.rule]
-		if expanded[key] and info then
+		-- Pro shows the safer code on every issue unless you close it.
+		local open = if Pro then expanded[key] ~= false else expanded[key] == true
+		if open and info then
 			codeBlock(5, "Risky", info.bad, BRAND.high, body)
 			codeBlock(6, "Safer", info.good, BRAND.safe, body)
 		end
@@ -985,21 +1024,25 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 			act("Fix it", true, function()
 				fixOne(f)
 			end)
+		elseif #proFixes > 0 then
+			act("Fix it", true, function()
+				proFixOne(f)
+			end)
 		else
 			act("Open", true, function()
 				openScript(f)
 			end)
 		end
 		if info then
-			act(if expanded[key] then "Hide example" else "Show safer code", false, function()
-				expanded[key] = not expanded[key] or nil
+			act(if open then "Hide safer code" else "Show safer code", false, function()
+				expanded[key] = not open
 				render()
 			end)
 		end
 		local more = act("•••", false, function() end)
 		more.Activated:Connect(function()
 			local items = {}
-			if f.fixable then
+			if f.fixable or #proFixes > 0 then
 				table.insert(items, { text = "Open " .. shortName(f.path), fn = function() openScript(f) end })
 			end
 			if f.line then
@@ -1625,7 +1668,7 @@ function render()
 			new("TextLabel", { LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), FontFace = FONT_BLACK, TextSize = 12,
 				BackgroundColor3 = PRO_GOLD, TextColor3 = BRAND.navy, Text = "PRO", Parent = top },
 				{ corner(5), new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
-			autoLabel(2, "Coming soon. Pro follows what players send through your scripts, tests your remotes like an exploiter would, maps every remote, scans models you insert, and adds 8 more checks.",
+			autoLabel(2, "Coming soon. Pro follows what players send through your scripts, tests your remotes like an exploiter would, maps every remote, scans models you insert, shows safer code on every issue with more 1-click fixes, and adds 10 more checks.",
 				FONT, 13, Color3.fromRGB(196, 212, 222), c)
 		end
 	end

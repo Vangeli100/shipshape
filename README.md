@@ -20,7 +20,7 @@ This version is free and open source (MIT), and it stays that way.
 Shipshape Pro is a separate plugin with deeper checks. It will cost $14.99 and it's coming soon. Pro adds:
 - Tracking values a player sends through your scripts and modules into coins, saves, damage and teleports
 - An exploit tester that fires your own remotes with bad values in a Studio playtest (never in live games)
-- A remote map, a model scanner, and 8 more checks (NaN bypasses, unfiltered chat, secrets in code, and more)
+- A remote map, a model scanner, and 10 more checks (NaN bypasses, unfiltered chat, secrets in code, and more)
 
 Pro's code isn't in this repo. Everything in this repo stays free.
 
@@ -40,6 +40,7 @@ Pro's code isn't in this repo. Everything in this repo stays free.
 | D1 | medium | `SetAsync` that can overwrite newer data (one finding per script, with a count) |
 | D2 | high | DataStore calls with no `pcall` or retry |
 | D3 | medium | Saving on `PlayerRemoving` with no `BindToClose` |
+| D4 | medium | Saving under `player.Name` instead of `player.UserId` |
 | P1 | low | Old `wait`/`spawn`/`delay`. **One-click fix** to `task.*` |
 | P2 | high | `while true do` loops that never wait |
 | P3 | low | `Instance.new(class, parent)` |

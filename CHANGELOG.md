@@ -1,4 +1,10 @@
 # Changelog
+## 0.8.0 (2026-12-20)
+- New check D4: player data saved under the player's name. Names can change, and then the old save is never found. Use `player.UserId`.
+- A1 now has a 1-click fix: `humanoid:LoadAnimation(anim)` becomes `humanoid:WaitForChild("Animator"):LoadAnimation(anim)`.
+- Fixed the sample game so it also sets up players who joined before the script ran.
+- Shipshape Pro (coming soon) now has its own navy and gold look, a toolbar icon with a plus, safer code shown on every issue, 1-click fixes that add the missing checks to a remote handler, and two more Pro checks.
+
 ## 0.7.0 (2026-12-20)
 - **Security fix:** a script could get Shipshape to skip it by putting a library name like "MAD STUDIO ProfileService" in a comment, which also skipped the backdoor check. Now a library is only skipped when its code matches a released version exactly (SHA-256 of 465 known versions of ProfileStore, ProfileService, DataStore2, Lapis, Promise and t).
 - New check L1: a file that looks like a trusted library but was changed. It still gets the exploit checks (S1 to S5).

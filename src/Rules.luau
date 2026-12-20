@@ -34,7 +34,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.7.0"
+Rules.VERSION = "0.8.0"
 
 -- Lexing ---------------------------------------------------------------------
 
@@ -1176,8 +1176,37 @@ table.insert(perScript, function(c: Ctx): { Finding }
 	local p = lower:find("humanoid[%w_]*%s*:%s*loadanimation%s*%(")
 		or lower:find("animationcontroller[%w_]*%s*:%s*loadanimation%s*%(")
 	if p then
-		return { finding("A1", "low", c.s, c.line(p), "Animation loaded on the Humanoid instead of the Animator",
-			"Humanoid:LoadAnimation is deprecated and can replicate animations wrongly between client and server. Load it on the Animator inside the Humanoid: humanoid:WaitForChild(\"Animator\"):LoadAnimation(anim).") }
+		local f = finding("A1", "low", c.s, c.line(p), "Animation loaded on the Humanoid instead of the Animator",
+			"Humanoid:LoadAnimation is deprecated and can replicate animations wrongly between client and server. Load it on the Animator inside the Humanoid: humanoid:WaitForChild(\"Animator\"):LoadAnimation(anim).")
+		f.fixable = "animator"
+		return { f }
+	end
+	return {}
+end)
+
+-- D4: player data saved under the player's name. Names can change, and then the save is lost.
+local DATA_METHODS = { GetAsync = true, SetAsync = true, UpdateAsync = true, RemoveAsync = true, IncrementAsync = true }
+local PLAYER_NAME = "[%w_]*[pP]la?y?e?r[%w_]*%.D?i?s?p?l?a?y?Name%f[^%w_]"
+table.insert(perScript, function(c: Ctx): { Finding }
+	if not c.code:find("GetDataStore") and not c.code:find("GetOrderedDataStore") then
+		return {}
+	end
+	-- keys built into a variable first: local key = "save_" .. player.Name
+	local nameKeys = {}
+	for var, rest in c.code:gmatch("local%s+([%w_]+)%s*=%s*([^\n]*)") do
+		if rest:find(PLAYER_NAME) and not rest:find("UserId") then
+			nameKeys[var] = true
+		end
+	end
+	for pos, method, args in c.code:gmatch("()[:%.]%s*(%a+Async)%s*(%b())") do
+		if DATA_METHODS[method] then
+			local first = args:sub(2, -2):match("^%s*([^,]*)") or ""
+			local byName = (first:find(PLAYER_NAME) and not first:find("UserId")) or nameKeys[first:match("^%s*([%w_]+)%s*$") or ""]
+			if byName then
+				return { finding("D4", "medium", c.s, c.line(pos), "Player data is saved under the player's name",
+					"Players can change their name, and then their old save is never found again. Use player.UserId in the key. If you already have saves, read the old name key once and copy it to the UserId key.") }
+			end
+		end
 	end
 	return {}
 end)
@@ -1271,6 +1300,9 @@ Rules.RULES = {
 	{ id = "D3", group = "Saving", name = "No save on shutdown",
 		bad = "Players.PlayerRemoving:Connect(save)",
 		good = "Players.PlayerRemoving:Connect(save)\ngame:BindToClose(function()\n\tfor _, p in Players:GetPlayers() do save(p) end\nend)" },
+	{ id = "D4", group = "Saving", name = "Saves keyed by player name",
+		bad = "store:SetAsync(player.Name, data)",
+		good = "store:SetAsync(\"Player_\" .. player.UserId, data)" },
 	{ id = "P1", group = "Performance", name = "Old wait/spawn/delay",
 		bad = "wait(1)\nspawn(fn)",
 		good = "task.wait(1)\ntask.defer(fn)" },
@@ -1512,6 +1544,42 @@ local OLD_NAME = { ["task.wait"] = "wait", ["task.defer"] = "spawn", ["task.dela
 
 -- The lines Fix it would change: { line, before, after }. Empty if it isn't safe to change automatically.
 function Rules.previewFix(source: string, fixable: string): { { line: number, before: string, after: string } }
+	if fixable == "animator" then
+		-- humanoid:LoadAnimation(a)  ->  humanoid:WaitForChild("Animator"):LoadAnimation(a)
+		local code = views(source)
+		local lines = string.split(source, "\n")
+		local codeLines = string.split(code, "\n")
+		local out = {}
+		for ln, cl in codeLines do
+			local lower = cl:lower()
+			local cols = {}
+			local from = 1
+			while true do
+				local a, b = lower:find("[humanoidtrcel]+[%w_]*%s*:%s*loadanimation%s*%(", from)
+				if not a then
+					break
+				end
+				local word = lower:sub(a, b)
+				if word:find("^humanoid") or word:find("^animationcontroller") or lower:sub(1, a - 1):match("[%w_]*$") ~= "" then
+					local colon = cl:find(":", a, true)
+					local before = lower:sub(1, colon - 1):match("([%w_]+)%s*$") or ""
+					if before:find("humanoid$") or before:find("animationcontroller$") then
+						table.insert(cols, colon)
+					end
+				end
+				from = b + 1
+			end
+			if #cols > 0 then
+				local text = lines[ln]
+				table.sort(cols, function(x, y) return x > y end)
+				for _, col in cols do
+					text = text:sub(1, col - 1) .. ":WaitForChild(\"Animator\")" .. text:sub(col)
+				end
+				table.insert(out, { line = ln, before = lines[ln], after = text })
+			end
+		end
+		return out
+	end
 	local name = OLD_NAME[fixable]
 	if not name then
 		return {}

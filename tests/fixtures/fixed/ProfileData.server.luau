@@ -3,7 +3,7 @@ local Players = game:GetService("Players")
 local Store = ProfileStore.New("PlayerData", { Coins = 0 })
 local Profiles = {}
 
-Players.PlayerAdded:Connect(function(player)
+local function onPlayerAdded(player)
 	local profile = Store:StartSessionAsync(`{player.UserId}`, {
 		Cancel = function() return player.Parent ~= Players end,
 	})
@@ -18,7 +18,12 @@ Players.PlayerAdded:Connect(function(player)
 		player:Kick("Session ended, please rejoin")
 	end)
 	Profiles[player] = profile
-end)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayerAdded, player)
+end
 
 Players.PlayerRemoving:Connect(function(player)
 	local profile = Profiles[player]

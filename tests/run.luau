@@ -301,6 +301,30 @@ test("safe fixes: spawn becomes task.defer, which keeps its timing", function()
 	assert(#ch == 1 and ch[1].line == 2 and ch[1].after == "task.defer(a) task.defer(b)", ch[1] and ch[1].after)
 end)
 
+test("A1 fix: loads on the Animator and keeps the line count", function()
+	local src = "local track = humanoid:LoadAnimation(anim)\nchar.Humanoid:LoadAnimation(anim):Play()\nprint(\"humanoid:LoadAnimation(x)\")"
+	local fixed = Rules.quickFix(src, "animator")
+	assert(fixed, "no fix")
+	local lines = string.split(fixed, "\n")
+	assert(#lines == 3, "line count changed")
+	assert(lines[1] == "local track = humanoid:WaitForChild(\"Animator\"):LoadAnimation(anim)", lines[1])
+	assert(lines[2] == "char.Humanoid:WaitForChild(\"Animator\"):LoadAnimation(anim):Play()", lines[2])
+	assert(lines[3] == "print(\"humanoid:LoadAnimation(x)\")", "changed a string")
+	expectNo(scan("client", fixed), "A1")
+	assert(Rules.quickFix("local t = animator:LoadAnimation(anim)", "animator") == nil, "fixed safe code")
+end)
+
+test("D4: saves keyed by the player's name", function()
+	local head = "local store = game:GetService(\"DataStoreService\"):GetDataStore(\"Data\")\n"
+	expectRule(scan("server", head .. "local data = store:GetAsync(player.Name)"), "D4")
+	expectRule(scan("server", head .. "local key = \"save_\" .. plr.Name\nstore:SetAsync(key, data)"), "D4")
+	expectRule(scan("server", head .. "store:UpdateAsync(player.DisplayName, fn)"), "D4")
+	expectNo(scan("server", head .. "local data = store:GetAsync(player.UserId)"), "D4")
+	expectNo(scan("server", head .. "local data = store:GetAsync(\"Player_\" .. player.UserId)"), "D4")
+	expectNo(scan("server", head .. "local item = store:GetAsync(item.Name)"), "D4")
+	expectNo(scan("server", "local data = cache:GetAsync(player.Name)"), "D4") -- not a DataStore script
+end)
+
 test("A1: LoadAnimation on the Humanoid, not on the Animator", function()
 	expectRule(scan("client", "local track = humanoid:LoadAnimation(anim)"), "A1")
 	expectRule(scan("server", "char.Humanoid:LoadAnimation(anim):Play()"), "A1")
@@ -337,7 +361,7 @@ test("options.disabled turns rules off", function()
 end)
 
 test("every rule has catalogue info with examples", function()
-	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3", "A1", "L1" }
+	local ids = { "S1", "S2", "S3", "S4", "S5", "M1", "M2", "M3", "M4", "D1", "D2", "D3", "P1", "P2", "P3", "A1", "L1", "D4" }
 	for _, id in ids do
 		local info = Rules.RULE_BY_ID[id]
 		assert(info and info.name ~= "" and info.bad ~= "" and info.good ~= "", "missing info for " .. id)
