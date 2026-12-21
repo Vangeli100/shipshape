@@ -1,4 +1,8 @@
 # Changelog
+## 0.9.1 (2026-12-20)
+- The L1 example now describes the bad line in words. It had a real line of backdoor code in it as text, and that's most likely why Roblox took 0.9.0 off the Creator Store. Shipshape never ran it.
+- New test: the plugin's own files can't have code like that in them, not even in an example.
+
 ## 0.9.0 (2026-12-20)
 - New: a command line version (`cli/shipshape.py`) that checks a Rojo project with the same rules file the plugin uses. It writes text, JSON or SARIF, and has a config file.
 - New: a GitHub Action, so a pull request can fail when it adds a risky remote or an unsafe save. Findings can show up in GitHub's Security tab.

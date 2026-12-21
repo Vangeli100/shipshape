@@ -34,7 +34,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.9.0"
+Rules.VERSION = "0.9.1"
 
 -- Lexing ---------------------------------------------------------------------
 
@@ -1295,7 +1295,7 @@ Rules.RULES = {
 		bad = "-- LocalScript\nplayer.leaderstats.Coins.Value = 99999",
 		good = "-- LocalScript: ask the server instead\nBuyRemote:FireServer(\"sword\")" },
 	{ id = "L1", group = "Exploits", name = "Changed copy of a trusted library",
-		bad = "-- ProfileService.lua (says MAD STUDIO at the top)\n-- but one line was added deep inside:\nrequire(1234567890)",
+		bad = "-- ProfileService.lua (says MAD STUDIO at the top)\n-- but one line was added deep inside,\n-- and it loads a stranger's module by its ID number",
 		good = "-- a fresh, unedited copy from the official source\n-- (Shipshape checks it against every released version)" },
 	{ id = "M1", group = "Purchases", name = "Purchases not granted in ProcessReceipt",
 		bad = "MPS.PromptProductPurchaseFinished:Connect(function(id, product, ok)\n\tif ok then give(id) end\nend)",

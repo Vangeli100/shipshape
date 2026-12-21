@@ -24,6 +24,11 @@ SEP = "\n@@SHIPSHAPE-SPLIT@@\n"
 SERVICES = r"""GetService\s*\(\s*["'](HttpService|InsertService|MarketplaceService|TeleportService|MessagingService|DataStoreService)["']"""
 
 
+# Example text is part of the published plugin too. Both times Roblox removed the plugin, an example had
+# a real line of backdoor code in it, so describe that kind of code in words instead.
+EXAMPLES = r"require\s*\(\s*\d+\s*\)|loadstring\s*\([^)%]*\)\s*\("
+
+
 def views(path: pathlib.Path) -> tuple[str, str]:
     """(code with strings and comments blanked, code with only comments blanked)"""
     src = path.read_text()
@@ -47,6 +52,10 @@ def main():
         for m in re.finditer(SERVICES, text):
             line = text.count("\n", 0, m.start()) + 1
             print(f"FAIL {f.name}:{line} gets {m.group(1)}")
+            ok = False
+        src = f.read_text()
+        for m in re.finditer(EXAMPLES, src):
+            print(f"FAIL {f.name}:{src.count(chr(10), 0, m.start()) + 1} has real backdoor code in its text: {m.group(0)}")
             ok = False
         for pattern, why in FORBIDDEN.items():
             for m in re.finditer(pattern, code):
