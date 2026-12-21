@@ -26,32 +26,23 @@ def scan(folder: str):
     return score, findings
 
 
-def site_demo():
-    """(rule, script, line) for each card in the website's demo, plus its SCORE constants."""
+def site_screenshot():
+    """The score and issue count in the website's screenshot (data-score and data-issues on the image)."""
     import re
     html = (HERE.parent / "docs" / "index.html").read_text()
-    block = re.search(r"const FINDINGS = \[(.*?)\];", html, re.S).group(1)
-    cards = []
-    for m in re.finditer(r'rule: "(\w+)".*?where: "([^"]+)"', block):
-        rule, where = m.groups()
-        script, _, line = where.partition("line")
-        cards.append((rule, script.strip(), line.strip() or "-"))
-    score = int(re.search(r"const SCORE = (\d+)", html).group(1))
-    return cards, score
+    m = re.search(r'data-score="(\d+)" data-issues="(\d+)"', html)
+    return int(m.group(1)), int(m.group(2))
 
 
 def main():
     ok = True
     score, findings = scan("sample")
-    cards, site_score = site_demo()
-    real = sorted((f[0], f[2], f[3]) for f in findings)
-    if sorted(cards) != real or site_score != score:
-        print("FAIL website demo doesn't match the real scan of tests/fixtures/sample")
-        print("   site:", sorted(cards), "score", site_score)
-        print("   real:", real, "score", score)
+    if site_screenshot() != (score, len(findings)):
+        print("FAIL the website screenshot shows", site_screenshot(), "but the real scan gives", (score, len(findings)))
+        print("   take a new screenshot of tests/fixtures/sample in Studio, then update data-score and data-issues")
         ok = False
     else:
-        print(f"website demo matches the real scan ({len(cards)} cards, score {score})")
+        print(f"website screenshot matches the real scan (score {score}, {len(findings)} issues)")
     got = collections.Counter(f[0] for f in findings)
     print(f"sample: score {score}, {len(findings)} findings")
     for f in findings:
