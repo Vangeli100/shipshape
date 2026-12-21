@@ -19,6 +19,7 @@ if Pro then
 end
 local PRODUCT = if Pro then "Shipshape Pro" else "Shipshape"
 local ProFix = if Pro and script.Parent:FindFirstChild("ProFix") then require(script.Parent.ProFix) else nil
+local ProTeam = if Pro and script.Parent:FindFirstChild("ProTeam") then require(script.Parent.ProTeam) else nil
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local ScriptEditorService = game:GetService("ScriptEditorService")
@@ -133,8 +134,19 @@ local tab: string = setting("tab", "issues") -- "issues" | "tools" (Pro) | "chec
 if tab == "tools" and not Pro then
 	tab = "issues"
 end
+-- Shipshape Pro can keep these in the game, so the whole team has the same ones.
 local function disabledRules(): { [string]: boolean }
-	return setting("disabled:" .. placeKey(), {})
+	local team = if ProTeam then ProTeam.load() else nil
+	return if team then team.disabled else setting("disabled:" .. placeKey(), {})
+end
+local function saveDisabled(rules: { [string]: boolean })
+	local team = if ProTeam then ProTeam.load() else nil
+	if team then
+		team.disabled = rules
+		ProTeam.save(team)
+	else
+		plugin:SetSetting("disabled:" .. placeKey(), rules)
+	end
 end
 local function hideKey(f): string
 	return f.rule .. "|" .. f.path
@@ -1052,7 +1064,7 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 			table.insert(items, { text = "Turn off " .. f.rule .. " for this place", fn = function()
 				local cur = disabledRules()
 				cur[f.rule] = true
-				plugin:SetSetting("disabled:" .. placeKey(), cur)
+				saveDisabled(cur)
 				showToast(f.rule .. " is off for this place. Turn it back on in Checks.", nil)
 				run(scope, true)
 			end })
@@ -1226,7 +1238,7 @@ local function renderRules()
 		local row = settingRow(order, rulesView, r.id .. "  " .. r.name, nil, on, function(now)
 			local cur = disabledRules()
 			cur[r.id] = if now then nil else true
-			plugin:SetSetting("disabled:" .. placeKey(), cur)
+			saveDisabled(cur)
 			renderRules()
 			if report then
 				run(scope, true)
@@ -1247,7 +1259,7 @@ local function renderRules()
 	if offCount > 0 then
 		order += 1
 		settingRow(order, rulesView, "Turn every check back on", nil, nil, function()
-			plugin:SetSetting("disabled:" .. placeKey(), {})
+			saveDisabled({})
 			renderRules()
 			if report then
 				run(scope, true)
@@ -1356,8 +1368,50 @@ local function renderSettings()
 		save("motion", v)
 	end)
 
+	if ProTeam then
+		local team = ProTeam.load()
+		sectionTitle(o(), settingsView, "Team")
+		local function setBaseline(on: boolean)
+			if on and (not report or scope ~= "game") then
+				showToast("Press Check game first, then turn this on.", BRAND.medium)
+				renderSettings()
+				return
+			end
+			local t = ProTeam.load() or { disabled = disabledRules() }
+			t.baseline = if on then ProTeam.makeBaseline(report.everything, Rules.findingKey) else nil
+			t.baselineDate = if on then os.date("%Y-%m-%d") else nil
+			ProTeam.save(t)
+			run("game", true)
+			renderSettings()
+		end
+		local hasBaseline = team ~= nil and team.baseline ~= nil
+		settingRow(o(), settingsView, "Only show new issues",
+			if hasBaseline then ("Baseline from %s. Older issues are set aside and don't count in the score."):format(team.baselineDate or "earlier")
+			else "Sets aside every issue there is now, so you only see what gets added after today.", hasBaseline, setBaseline)
+		if hasBaseline then
+			settingRow(o(), settingsView, "Update the baseline", "Sets aside today's issues too.", nil, function()
+				setBaseline(true)
+			end, "Update")
+		end
+		settingRow(o(), settingsView, "Share settings with my team",
+			"Keeps turned-off checks and the baseline in ServerStorage, in ShipshapeTeam. Players never get it.", team ~= nil, function(v)
+				if v then
+					ProTeam.save({ disabled = disabledRules() })
+				else
+					local mine = disabledRules()
+					ProTeam.remove()
+					saveDisabled(mine)
+					if report then
+						run("game", true)
+					end
+				end
+				renderSettings()
+			end)
+	end
+
 	sectionTitle(o(), settingsView, "Tools")
-	settingRow(o(), settingsView, "Export report", "Opens a text report you can copy. It's never saved with your place.", nil, function()
+	settingRow(o(), settingsView, "Export report", if ProTeam then "Opens a full report you can copy and send to a client or your team. It's never saved with your place."
+		else "Opens a text report you can copy. It's never saved with your place.", nil, function()
 		exportReport()
 	end, "Export")
 	local hiddenCount = 0
@@ -1509,7 +1563,8 @@ function render()
 	verdict.Position, summary.Position = UDim2.fromOffset(78, 3), UDim2.fromOffset(78, 26)
 	verdict.Size, summary.Size = UDim2.new(1, if narrow then -78 else -196, 0, 22), UDim2.new(1, if narrow then -78 else -196, 0, 30)
 	local v = verdictFor(shownScore)
-	verdict.Text = v.text
+	-- With a baseline the score only covers new issues, so don't say the whole game is fine.
+	verdict.Text = if (report.old or 0) > 0 and shownScore >= 85 then "No big new risks" else v.text
 	local what = if scope == "selection" then ("%d selected script%s"):format(report.scanned, if report.scanned == 1 then "" else "s")
 		else ("%d scripts"):format(report.scanned)
 	local change = ""
@@ -1521,7 +1576,8 @@ function render()
 		fresh += 1
 	end
 	summary.Text = ("Checked %s %s.%s%s"):format(what, ago(), change,
-		if fresh > 0 then ("\n%d new since last check"):format(fresh) else "")
+		if report.old then ("\nNew issues only. %d older in baseline."):format(report.old)
+		elseif fresh > 0 then ("\n%d new since last check"):format(fresh) else "")
 
 	local order, shown, animated = 0, 0, 0
 	local fixes = {}
@@ -1668,7 +1724,7 @@ function render()
 			new("TextLabel", { LayoutOrder = 2, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 18), FontFace = FONT_BLACK, TextSize = 12,
 				BackgroundColor3 = PRO_GOLD, TextColor3 = BRAND.navy, Text = "PRO", Parent = top },
 				{ corner(5), new("UIPadding", { PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6) }) })
-			autoLabel(2, "Coming soon. Pro follows what players send through your scripts, tests your remotes like an exploiter would, maps every remote, scans models you insert, shows safer code on every issue with more 1-click fixes, and adds 10 more checks.",
+			autoLabel(2, "Coming soon. Pro follows what players send through your scripts, tests your remotes like an exploiter would, maps every remote, scans models you insert, shows safer code on every issue with more 1-click fixes, and adds 16 more checks. It also has team settings, reports for clients, and a mode that shows only new issues.",
 				FONT, 13, Color3.fromRGB(196, 212, 222), c)
 		end
 	end
@@ -1760,6 +1816,14 @@ function run(newScope: string?, quiet: boolean?)
 			warn("[Shipshape Pro] a Pro check failed: " .. tostring(extra))
 		end
 	end
+	-- Pro baseline: old issues are set aside, so only new ones are listed and scored.
+	if ProTeam then
+		result.everything = result.findings
+		local team = ProTeam.load()
+		if team and team.baseline then
+			result.findings, result.old = ProTeam.onlyNew(result.findings, team.baseline, Rules.findingKey)
+		end
+	end
 	if not quiet then
 		-- keep the sweep on screen long enough to read as "checked", even in tiny games
 		local left = 0.45 - (os.clock() - started)
@@ -1843,7 +1907,18 @@ function exportReport()
 			table.insert(lines, "    " .. f.fix)
 		end
 	end
-	local body = table.concat(lines, "\n"):gsub("%]%]", "] ]")
+	local body = table.concat(lines, "\n")
+	if ProTeam then
+		local shown = {}
+		for _, f in report.findings do
+			if not hidden[hideKey(f)] then
+				table.insert(shown, f)
+			end
+		end
+		body = ProTeam.report({ game = game.Name, date = os.date("%Y-%m-%d"), version = Rules.VERSION, scripts = report.scanned,
+			score = scoreOf(report), findings = shown, old = report.old, history = plugin:GetSetting("scores:" .. placeKey()) })
+	end
+	body = body:gsub("%]%]", "] ]")
 	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: export report")
 	local old = game:GetService("ServerStorage"):FindFirstChild(REPORT_NAME)
 	if old then
