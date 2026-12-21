@@ -16,6 +16,11 @@ developer-product purchases and unsafe DataStore saves. You get a score out of 1
 
 This version is free and open source (MIT), and it stays that way.
 
+## Why I made this
+I script Roblox games and make UI for them. The first plugin I started was a save system, but ProfileStore already does that well, and it's free.
+
+While I was working on it, I kept reading about the same three problems: remotes that exploiters can use, purchases that break, and saves that get wiped. I couldn't find a plugin that checks your own scripts for all three, so I made one.
+
 ## Free and Pro
 Shipshape Pro is a separate plugin with deeper checks. It will cost $14.99 and it's coming soon. Pro adds:
 - Tracking values a player sends through your scripts and modules into coins, saves, damage and teleports

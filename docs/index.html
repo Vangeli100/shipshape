@@ -93,6 +93,7 @@ nav ul a:hover { color: var(--white); }
 section { padding: 104px 0; }
 .intro { max-width: 640px; margin-bottom: 48px; }
 .intro p { color: var(--dim); font-size: 19px; margin-top: 14px; }
+.why { margin-bottom: 0; }
 
 .checks { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
 .group { background: var(--white); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; }
@@ -289,6 +290,17 @@ store:SetAsync(key, defaults)</pre></li>
 		</ul>
 		<img class="shot" src="assets/studio-safer-code.png" width="490" height="498" loading="lazy"
 			alt="An issue with risky and safer code. The risky code adds the amount the player sent. The safer code looks up a pack.">
+		</div>
+	</div>
+</section>
+
+<section id="why">
+	<div class="wrap">
+		<div class="intro why">
+			<h2>Why I made this</h2>
+			<p>I script Roblox games and make UI for them. The first plugin I started was a save system, but ProfileStore already does that well, and it's free.</p>
+			<p>While I was working on it, I kept reading about the same three problems: remotes that exploiters can use, purchases that break, and saves that get wiped. I couldn't find a plugin that checks your own scripts for all three, so I made one.</p>
+			<p>It's not perfect. I ran it on 16 open source Roblox projects and it got two things wrong, so I fixed them. If it gets your code wrong, <a href="https://github.com/Vangeli100/shipshape/issues/new/choose">tell me</a> and I'll fix that too.</p>
 		</div>
 	</div>
 </section>
