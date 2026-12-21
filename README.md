@@ -111,7 +111,7 @@ The last step shows the findings in the Security tab. That's free for public rep
 ## Plugin features
 - Score with a verdict: *No big risks found*, *Fix these before launch*, or *Not safe to launch yet*.
 - **Issues**, **Checks** and **Settings** tabs.
-- Filter by severity, search, open the script at the line. **Fix it** for quick-fixable issues, and **Fix all** when there are several (one undo step).
+- Filter by severity, search, open the script at the line. **Fix it** for quick-fixable issues, and **Fix all** when there are several. Every changed line is shown first. To undo one, open that script and press Ctrl+Z (Cmd+Z on a Mac). 0.9.2 adds an Undo button.
 - **Show safer code** shows a risky vs safer example for each issue. **Ignore here** adds `-- shipshape: ignore RULE` above the line. **Hide** hides an issue without touching code.
 - **Suggestions** based on your code (ProfileStore, the t library, Rojo and Selene). They never change the score.
 - A **"Shipshape can't check these"** list of things to test yourself.

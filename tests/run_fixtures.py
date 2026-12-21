@@ -11,7 +11,7 @@ EXPECT_SAMPLE = collections.Counter({"D2": 2, "M1": 1, "S2": 1, "D1": 1, "D3": 1
 def scan(folder: str):
     scripts = []
     for f in sorted((HERE / "fixtures" / folder).glob("*.luau")):
-        kind = "client" if ".client." in f.name else "server"
+        kind = "client" if ".client." in f.name else "module" if ".module." in f.name else "server"
         scripts.append(f'{{ path = "{f.name.split(".")[0]}", kind = "{kind}", source = [==========[{f.read_text()}]==========] }}')
     lua = ('local Rules = require("../src/Rules")\nlocal r = Rules.scan({' + ",\n".join(scripts) + '})\n'
            'print("SCORE", r.score)\nfor _, f in r.findings do print("F", f.rule, f.severity, f.path, f.line or "-", f.title) end\n')
@@ -34,8 +34,26 @@ def site_screenshot():
     return int(m.group(1)), int(m.group(2))
 
 
+def site_severities():
+    """Checks on the website whose colour doesn't match a severity the rules really use."""
+    import re
+    rules = (HERE.parent / "src" / "Rules.luau").read_text()
+    real = collections.defaultdict(set)
+    for m in re.finditer(r'"([A-Z]\d)",\s*"(high|medium|low)"', rules):
+        real[m[1]].add(m[2])
+    html = (HERE.parent / "docs" / "index.html").read_text()
+    shown = re.findall(r'--c:var\(--(\w+)\)"><b>([A-Z]\d)', html)
+    return len(shown), [f"{rule} is {sev} on the website, {sorted(real[rule])} in the rules" for sev, rule in shown if sev not in real[rule]]
+
+
 def main():
     ok = True
+    count, wrong = site_severities()
+    if count != 18 or wrong:
+        print(f"FAIL website checks list ({count} checks):", *wrong, sep="\n   "); ok = False
+    score, findings = scan("compare")
+    if (score, [(f[0], f[2]) for f in findings]) != (79, [("S2", "Gift"), ("S1", "Shop")]):
+        print("FAIL compare: the website says score 79 with S2 in Gift and S1 in Shop, got", score, findings); ok = False
     score, findings = scan("sample")
     if site_screenshot() != (score, len(findings)):
         print("FAIL the website screenshot shows", site_screenshot(), "but the real scan gives", (score, len(findings)))

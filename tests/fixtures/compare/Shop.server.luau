@@ -1,0 +1,5 @@
+local Remotes = game:GetService("ReplicatedStorage"):WaitForChild("Remotes")
+local Economy = require(script.Parent.Economy)
+Remotes.BuyCoins.OnServerEvent:Connect(function(player, amount)
+	Economy.addCoins(player, amount)
+end)

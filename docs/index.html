@@ -121,7 +121,21 @@ section { padding: 104px 0; }
 
 .quiet { max-width: 760px; display: grid; gap: 14px; padding-left: 20px; color: var(--dim); font-size: 17px; }
 .quiet pre { margin-top: 10px; }
-.plans { display: grid; gap: 40px; }
+.plans { display: grid; grid-template-columns: 1fr 1.25fr; gap: 56px; }
+.same { margin-top: 84px; }
+.same > p { color: var(--dim); max-width: 640px; margin-top: 12px; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 300px 300px; gap: 32px; align-items: start; margin-top: 36px; }
+.pair figure { margin: 0; }
+.pair figcaption { font-size: 15px; color: var(--dim); margin-top: 12px; }
+.pair .shot { box-shadow: 0 14px 34px rgba(0,0,0,.2); }
+.found { width: 100%; border-collapse: collapse; font-size: 16px; }
+.found th { text-align: left; font-weight: 700; padding: 0 12px 10px 0; border-bottom: 2px solid var(--ink); }
+.found td { padding: 11px 12px 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.found th:not(:first-child), .found td:not(:first-child) { width: 64px; padding-right: 0; text-align: center; }
+.found small { display: block; color: var(--dim); font-size: 14px; }
+.asks { max-width: 760px; }
+.asks dt { font-family: var(--display); font-weight: 600; font-size: 20px; }
+.asks dd { margin: 6px 0 28px; color: var(--dim); font-size: 17px; }
 .plans ul { margin-top: 12px; padding-left: 20px; display: grid; gap: 10px; color: var(--dim); font-size: 16px; }
 pre { font-family: var(--mono); font-size: 14px; background: var(--hull); color: #DDE7EC; padding: 14px 16px; border-radius: 10px; overflow-x: auto; margin: 12px 0 0; }
 pre .c { color: #8FA6B3; }
@@ -153,6 +167,9 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 	.hero-copy { padding-bottom: 0; }
 	.with-shot { grid-template-columns: 1fr; gap: 36px; }
 	.with-shot .shot { max-width: 400px; }
+	.plans { grid-template-columns: 1fr; gap: 40px; }
+	.pair { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
+	.pair .found { grid-column: 1 / -1; }
 	.checks, .honest-grid, .trust-grid { grid-template-columns: 1fr; }
 	.quiet, .steps { grid-template-columns: 1fr; }
 	nav ul { display: none; }
@@ -240,7 +257,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 				<h3>Exploits</h3>
 				<div class="rule" style="--c:var(--medium)"><b>S1</b><i></i><span>Remote handlers that trust client arguments</span></div>
 				<div class="rule" style="--c:var(--high)"><b>S2</b><i></i><span>Clients choosing their own coin or item amounts</span></div>
-				<div class="rule" style="--c:var(--high)"><b>S3</b><i></i><span>Servers waiting on <code>InvokeClient</code></span></div>
+				<div class="rule" style="--c:var(--medium)"><b>S3</b><i></i><span>Servers waiting on <code>InvokeClient</code></span></div>
 				<div class="rule" style="--c:var(--high)"><b>S4</b><i></i><span>Backdoor patterns: <code>require(id)</code>, <code>loadstring</code>, <code>getfenv</code></span></div>
 				<div class="rule" style="--c:var(--medium)"><b>S5</b><i></i><span>LocalScripts editing leaderstats</span></div>
 				<div class="rule" style="--c:var(--low)"><b>L1</b><i></i><span>A changed copy of a library like ProfileStore, where backdoors like to hide</span></div>
@@ -249,7 +266,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 				<h3>Purchases</h3>
 				<div class="rule" style="--c:var(--high)"><b>M1</b><i></i><span>Products granted outside <code>ProcessReceipt</code></span></div>
 				<div class="rule" style="--c:var(--medium)"><b>M2</b><i></i><span>Receipts granted twice (no <code>PurchaseId</code> tracking)</span></div>
-				<div class="rule" style="--c:var(--high)"><b>M3</b><i></i><span><code>ProcessReceipt</code> set in more than one script</span></div>
+				<div class="rule" style="--c:var(--medium)"><b>M3</b><i></i><span><code>ProcessReceipt</code> set in more than one script</span></div>
 				<div class="rule" style="--c:var(--high)"><b>M4</b><i></i><span><code>LocalPlayer</code> used inside a server receipt</span></div>
 			</div>
 			<div class="group">
@@ -283,7 +300,7 @@ html.theming, html.theming *, html.theming *::before, html.theming *::after {
 			<li>A DataStore call inside <code>pcall</code>, or in a helper you call through a retry function, counts as safe.</li>
 			<li>Text inside strings and comments never sets anything off.</li>
 			<li>It only checks when you press Check. If you edit a script afterwards, a notice tells you which one.</li>
-			<li>Every issue shows risky and safer code side by side. Simple ones have a Fix it button that shows the change first, and <span class="undo">Ctrl+Z</span> undoes it.</li>
+			<li>Every issue shows risky and safer code side by side. Simple ones have a Fix it button that shows the change first. With that script open, <span class="undo">Ctrl+Z</span> undoes it.</li>
 			<li>You can hide an issue, turn a check off, or leave a comment:
 				<pre><span class="c">-- shipshape: ignore D1</span>
 store:SetAsync(key, defaults)</pre></li>
@@ -311,7 +328,6 @@ store:SetAsync(key, defaults)</pre></li>
 			<h2>Free, and Pro</h2>
 			<p>The free version stays free and open source. Shipshape Pro is a separate plugin for people who want deeper checks. It will cost $14.99, and it's coming soon. <a href="https://discord.gg/Nwfknayewn">Join the Discord</a> to hear when it's out.</p>
 		</div>
-		<div class="with-shot">
 		<div class="plans">
 			<div>
 				<h3>Free</h3>
@@ -335,8 +351,29 @@ store:SetAsync(key, defaults)</pre></li>
 				</ul>
 			</div>
 		</div>
-		<img class="shot" src="assets/studio-pro.png" width="558" height="990" loading="lazy"
-			alt="Shipshape Pro in Studio, in navy and gold. It checked the same sample game and shows risky and safer code under the first issue.">
+		<div class="same">
+			<h3>The same small game in both</h3>
+			<p>I wrote 8 short scripts with mistakes in them and checked them with both versions. The free one found 2 issues and Pro found 8. Two of Pro's extra six are a closer look at code the free one already flagged, and four are new. It's a test game made to have problems, so yours will look different.</p>
+			<div class="pair">
+				<table class="found">
+					<thead><tr><th scope="col">Issue</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
+					<tbody>
+					<tr><td>The client picks how many gems it gets<small>Gift, line 2</small></td><td>Yes</td><td>Yes</td></tr>
+					<tr><td>A handler uses what the client sent with no check<small>Shop, line 3</small></td><td>Yes</td><td>Yes</td></tr>
+					<tr><td>That same value ends up in a player's coins<small>Economy, line 3, a different script</small></td><td>No</td><td>Yes</td></tr>
+					<tr><td>NaN and negative numbers still get through<small>Gift, line 4</small></td><td>No</td><td>Yes</td></tr>
+					<tr><td>Player chat shown to everyone with no filter<small>Chat, line 4</small></td><td>No</td><td>Yes</td></tr>
+					<tr><td>A remote deletes any part the client names<small>Build, line 3</small></td><td>No</td><td>Yes</td></tr>
+					<tr><td>A Discord webhook left in a script<small>Log, line 1</small></td><td>No</td><td>Yes</td></tr>
+					<tr><td>Players who join early can be missed<small>Leaderstats, line 1</small></td><td>No</td><td>Yes</td></tr>
+					</tbody>
+				</table>
+				<figure><img class="shot" src="assets/compare-basic.png" width="518" height="928" loading="lazy" alt="Shipshape, the free version, in Studio. Score 79, 2 issues.">
+					<figcaption>Free: score 79, 2 issues</figcaption></figure>
+				<figure><img class="shot" src="assets/compare-pro.png" width="518" height="928" loading="lazy" alt="Shipshape Pro in Studio on the same scripts. Score 20, 8 issues.">
+					<figcaption>Pro: score 20, 8 issues</figcaption></figure>
+			</div>
+			<p>The scripts are in <a href="https://github.com/Vangeli100/shipshape/tree/main/tests/fixtures/compare">tests/fixtures/compare</a>, so you can run the free version on them yourself.</p>
 		</div>
 	</div>
 </section>
@@ -358,7 +395,7 @@ store:SetAsync(key, defaults)</pre></li>
 			</div>
 			<div>
 				<h3>Changes nothing unless you press a button</h3>
-				<p>It only reads scripts. Fix it, Fix all and Ignore here edit a script when you press them, and <span class="undo">Ctrl+Z</span> undoes it.</p>
+				<p>It only reads scripts. Fix it, Fix all and Ignore here edit a script when you press them. To undo one, open that script and press <span class="undo">Ctrl+Z</span>.</p>
 			</div>
 			<div>
 				<h3>Only from the Creator Store</h3>
@@ -366,6 +403,24 @@ store:SetAsync(key, defaults)</pre></li>
 			</div>
 		</div>
 		<p class="trust-links"><a href="https://github.com/Vangeli100/shipshape/blob/main/tests/safety_check.py">Read the safety test</a>, or <a href="https://github.com/Vangeli100/shipshape/actions">see it pass on every change</a>.</p>
+	</div>
+</section>
+
+<section id="questions">
+	<div class="wrap">
+		<div class="intro">
+			<h2>Before you ask</h2>
+		</div>
+		<dl class="asks">
+			<dt>Does 100 mean my game is safe?</dt>
+			<dd>No. It means none of the 18 checks matched. Shipshape reads code and looks for known mistakes. It can miss things, and it can flag code that's fine.</dd>
+			<dt>What can't it see?</dt>
+			<dd>Anything that only happens while people play: lag, two players trading at once, a purchase that fails halfway, or how the game feels on a phone. Test those in a real server.</dd>
+			<dt>It flagged something that's fine. What now?</dt>
+			<dd>Hide it, or <a href="https://github.com/Vangeli100/shipshape/issues/new/choose">send me the lines</a>. False alarms are the reports I want most.</dd>
+			<dt>Do I need Pro?</dt>
+			<dd>Start with the free one and fix what it finds. Nothing in it is locked and it doesn't run out. Pro is for when you want to follow values between scripts or test your own remotes.</dd>
+		</dl>
 	</div>
 </section>
 
@@ -400,6 +455,7 @@ store:SetAsync(key, defaults)</pre></li>
 			<a href="https://github.com/Vangeli100/shipshape">Source code</a>
 			<a href="https://discord.gg/Nwfknayewn">Discord</a>
 			<a href="https://www.tiktok.com/@getshipshape">TikTok</a>
+			<a href="https://www.youtube.com/@getshipshape">YouTube</a>
 		</nav>
 	</div>
 </footer>
