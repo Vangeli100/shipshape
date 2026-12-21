@@ -1,5 +1,5 @@
-name: Wrong or missed result
-description: Shipshape flagged something that's fine, missed a real problem, or showed an error.
+name: Bug or missed problem
+description: Shipshape missed a real problem, or something broke.
 labels: [bug]
 body:
   - type: dropdown
@@ -7,9 +7,9 @@ body:
     attributes:
       label: What went wrong?
       options:
-        - It flagged something that's fine (false positive)
         - It missed a real problem
         - The plugin showed an error
+        - The command line tool or GitHub Action broke
     validations:
       required: true
   - type: input

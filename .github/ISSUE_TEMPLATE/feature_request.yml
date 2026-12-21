@@ -1,6 +1,6 @@
-name: Idea for a new check or feature
+name: Rule request or idea
 description: Suggest something Shipshape should catch or do.
-labels: [enhancement]
+labels: [rule request]
 body:
   - type: textarea
     id: idea

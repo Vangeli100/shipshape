@@ -2,7 +2,11 @@ name: tests
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -22,3 +26,23 @@ jobs:
         run: python3 tools/build_plugin.py
       - name: Safety check (no web requests, outside code, purchases or teleports)
         run: python3 tests/safety_check.py
+      - name: Command line tests
+        run: python3 tests/run_cli.py
+
+  action:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The fixed sample game passes
+        uses: ./
+        with: { paths: tests/fixtures/fixed, fail-on: low }
+      - name: The risky sample game fails
+        id: risky
+        continue-on-error: true
+        uses: ./
+        with: { paths: tests/fixtures/sample, sarif-file: risky.sarif }
+      - name: Check both results
+        env: { OUTCOME: "${{ steps.risky.outcome }}" }
+        run: |
+          test "$OUTCOME" = failure
+          python3 -c "import json; assert len(json.load(open('risky.sarif'))['runs'][0]['results']) == 9"

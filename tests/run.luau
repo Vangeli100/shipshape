@@ -314,6 +314,20 @@ test("A1 fix: loads on the Animator and keeps the line count", function()
 	assert(Rules.quickFix("local t = animator:LoadAnimation(anim)", "animator") == nil, "fixed safe code")
 end)
 
+test("D2: HttpService:GetAsync isn't a DataStore call", function()
+	expectNo(scan("server", "local HttpService = game:GetService(\"HttpService\")\nlocal t = HttpService:GetAsync(url)"), "D2")
+	expectNo(scan("server", "local web = game:GetService('HttpService')\nlocal t = web:GetAsync(url)"), "D2")
+	expectNo(scan("server", "local t = game:GetService(\"HttpService\"):GetAsync(url)"), "D2")
+	expectRule(scan("server", "local web = game:GetService(\"HttpService\")\nlocal t = store:GetAsync(key)"), "D2")
+end)
+
+test("S1: tonumber with a nil check counts as a type check", function()
+	local head = "R.OnServerEvent:Connect(function(player, raw)\n\tlocal n = tonumber(raw)\n"
+	expectNo(scan("server", head .. "\tif not n then return end\n\tbuy(player, n)\nend)"), "S1")
+	expectRule(scan("server", head .. "\tbuy(player, n)\nend)"), "S1") -- never checked for nil
+	expectRule(scan("server", head .. "\tif not nope then return end\n\tbuy(player, n)\nend)"), "S1")
+end)
+
 test("D4: saves keyed by the player's name", function()
 	local head = "local store = game:GetService(\"DataStoreService\"):GetDataStore(\"Data\")\n"
 	expectRule(scan("server", head .. "local data = store:GetAsync(player.Name)"), "D4")

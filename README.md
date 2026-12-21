@@ -55,6 +55,54 @@ These are pattern checks, not a full code review. A clean score doesn't make a g
 - A call inside `pcall(function() … end)`, or inside a function that's called through `pcall`/`retry` anywhere in the script, counts as wrapped.
 - You can add `-- shipshape: ignore D1` (on the line or the line above), `-- shipshape: ignore` (all rules), `-- shipshape: ignore-file`, or **Hide in this script** in the plugin. Comments in code can't hide a backdoor warning (S4), because a bad free model could include them too. Use Hide for that.
 
+## Command line and GitHub Action
+For Rojo projects. Both run `src/Rules.luau`, the same file the plugin uses, so you get the same results.
+
+You need Python 3.9 or newer and [`luau`](https://github.com/luau-lang/luau/releases) on your PATH:
+```
+git clone https://github.com/Vangeli100/shipshape
+python3 shipshape/cli/shipshape.py path/to/your/game
+```
+Files are read the way Rojo names them: `.server.luau` is a Script, `.client.luau` is a LocalScript, and anything else is a ModuleScript. If the folder has a `default.project.json`, only the paths in it are checked.
+
+- `--format text`, `json` or `sarif`, and `--output FILE`
+- `--fail-on high` (the default), `medium`, `low` or `never`
+- `--disable P1`, `--ignore 'old/*'`, `--min-severity medium`
+- Exit code 0 means nothing at that severity, 1 means it found something, 2 means the check couldn't run
+- Wally's package folders are skipped, and it tells you how many files that was. Add `--packages` to check them too.
+
+You can keep the same settings in `shipshape.json`:
+```json
+{ "failOn": "high", "minSeverity": "low", "disable": ["P1"], "ignore": ["old/*"] }
+```
+
+To check every pull request, save this as `.github/workflows/shipshape.yml`:
+```yaml
+name: Shipshape
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: shipshape
+        uses: Vangeli100/shipshape@v0.9.0
+        with:
+          paths: .
+          fail-on: high
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && steps.shipshape.outputs.sarif-file != ''
+        with:
+          sarif_file: ${{ steps.shipshape.outputs.sarif-file }}
+```
+The last step shows the findings in the Security tab. That's free for public repos. For a private repo without GitHub Code Security, delete the last step and the `security-events` line.
+
 ## Plugin features
 - Score with a verdict: *No big risks found*, *Fix these before launch*, or *Not safe to launch yet*.
 - **Issues**, **Checks** and **Settings** tabs.
@@ -77,8 +125,9 @@ Press **Get** on the [Creator Store page](https://create.roblox.com/store/asset/
 
 ## Develop
 ```
-luau tests/run.luau            # 58 rule tests (no Studio needed)
+luau tests/run.luau            # 62 rule tests (no Studio needed)
 python3 tests/run_fixtures.py  # the website demo must match the real rules
+python3 tests/run_cli.py       # command line tests
 python3 tests/safety_check.py  # no web requests, outside code, purchases or teleports
 python3 tools/build_plugin.py  # build dist/Shipshape.rbxmx (--install: into Studio, for testing)
 python3 tools/make_icons.py    # redraw brand/ icons

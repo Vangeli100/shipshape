@@ -7,11 +7,15 @@ Shipshape ships only on the **Roblox Creator Store**. There is no file download:
 ```bash
 luau tests/run.luau
 python3 tests/run_fixtures.py
+python3 tests/run_cli.py
+python3 tests/safety_check.py
 python3 tools/build_plugin.py --install
 ```
 
 Then restart Studio, open a place with some scripts, press **Check game**, and try Fix it, Why?, Ignore here, Hide and the Rules page.
 Bump `Rules.VERSION` and add a CHANGELOG entry.
+
+Then push a tag that matches (`git tag v0.9.0 && git push origin v0.9.0`). GitHub makes the release and takes the notes from CHANGELOG.md. Don't attach the plugin file.
 
 ## First release on the Creator Store (free)
 

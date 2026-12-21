@@ -1,4 +1,11 @@
 # Changelog
+## 0.9.0 (2026-12-20)
+- New: a command line version (`cli/shipshape.py`) that checks a Rojo project with the same rules file the plugin uses. It writes text, JSON or SARIF, and has a config file.
+- New: a GitHub Action, so a pull request can fail when it adds a risky remote or an unsafe save. Findings can show up in GitHub's Security tab.
+- Fixed a false alarm: D2 no longer flags `HttpService:GetAsync` as a DataStore call.
+- Fixed a false alarm: S1 now accepts `local n = tonumber(arg)` followed by `if not n`.
+- I found both false alarms by running Shipshape on open source Roblox games.
+
 ## 0.8.0 (2026-12-20)
 - New check D4: player data saved under the player's name. Names can change, and then the old save is never found. Use `player.UserId`.
 - A1 now has a 1-click fix: `humanoid:LoadAnimation(anim)` becomes `humanoid:WaitForChild("Animator"):LoadAnimation(anim)`.

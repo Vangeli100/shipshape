@@ -1,0 +1,30 @@
+name: False alarm
+description: Shipshape flagged code that's fine.
+labels: [false positive]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Check ID
+      description: Shown next to the issue, like D1 or S2.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: A few lines of the code it flagged
+      description: Just enough to show it. Remove anything private.
+      render: lua
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it fine?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Shipshape version
+      description: Plugins tab › Shipshape › About, or "version" in the command line's JSON output

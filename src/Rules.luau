@@ -34,7 +34,7 @@ export type Report = {
 }
 
 local Rules = {}
-Rules.VERSION = "0.8.0"
+Rules.VERSION = "0.9.0"
 
 -- Lexing ---------------------------------------------------------------------
 
@@ -905,6 +905,11 @@ table.insert(perScript, function(c: Ctx): { Finding }
 			if body:find("typeof%s*%(%s*" .. ea .. "%f[^%w_]") or body:find("type%s*%(%s*" .. ea .. "%f[^%w_]") or body:find("t%.[%w_]+%s*%(%s*" .. ea .. "%f[^%w_]") then
 				checked = true
 			end
+			-- `local n = tonumber(arg)` then `if not n` is a type check too: tonumber gives nil for anything else.
+			local num = body:match("local%s+([%a_][%w_]*)%s*=%s*tonumber%s*%(%s*" .. ea .. "%s*%)")
+			if num and body:find("%f[%w_]not%s+" .. esc(num) .. "%f[^%w_]") then
+				checked = true
+			end
 			if writesRaw(body, arg) then
 				table.insert(out, finding("S2", "high", c.s, line,
 					"Remote handler puts a client-sent value (" .. arg .. ") straight into a .Value",
@@ -989,6 +994,16 @@ end)
 local NET_CALLS = { "GetAsync", "SetAsync", "UpdateAsync", "IncrementAsync", "RemoveAsync" }
 local WRAP_WORDS = { "pcall", "retry", "promise", "safecall", "trycall" }
 
+-- HttpService has a GetAsync too, and it has nothing to do with saving.
+local function onHttpService(c: Ctx, pos: number): boolean
+	local before = c.text:sub(math.max(1, pos - 80), pos - 1)
+	if before:find("HttpService[\"']%s*%)%s*$") then
+		return true
+	end
+	local name = before:match("([%a_][%w_]*)%s*$")
+	return name ~= nil and (name == "HttpService" or c.text:find("local%s+" .. name .. "[^\n=]*=[^\n]*HttpService[\"']%s*%)") ~= nil)
+end
+
 local function mentionsWrap(s: string): boolean
 	local l = s:lower()
 	for _, w in WRAP_WORDS do
@@ -1040,6 +1055,9 @@ table.insert(perScript, function(c: Ctx): { Finding }
 			local lineStart = c.starts[c.line(pos)]
 			if c.code:sub(lineStart, (pos :: any) - 1):find("function%s+[%w_%.]*$") then
 				continue -- a method *definition* like `function Profile:SetAsync()`
+			end
+			if call == "GetAsync" and onHttpService(c, pos :: any) then
+				continue
 			end
 			if not isWrapped(c, pos) then
 				unwrapped += 1

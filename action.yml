@@ -1,0 +1,57 @@
+name: Shipshape check
+description: Checks a Roblox project for exploitable remotes, broken purchases and unsafe DataStore saves.
+author: Vangeli100
+branding: { icon: anchor, color: red }
+inputs:
+  paths:
+    description: Folders, files or Rojo project files to check, one per line.
+    default: "."
+  fail-on:
+    description: Fail at this severity or worse (high, medium, low or never). Empty uses shipshape.json, or high.
+    default: ""
+  config:
+    description: Path to a config file. Empty uses shipshape.json if there is one.
+    default: ""
+  sarif-file:
+    description: Where to write the SARIF results for GitHub's Security tab.
+    default: shipshape.sarif
+outputs:
+  sarif-file:
+    description: The SARIF file that was written.
+    value: ${{ steps.check.outputs.sarif-file }}
+runs:
+  using: composite
+  steps:
+    - name: Install Luau
+      shell: bash
+      env:
+        LUAU_VERSION: "0.751"
+        LUAU_SHA256: 5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9
+      run: |
+        if [ "$RUNNER_OS" != "Linux" ]; then echo "::error::The Shipshape action needs a Linux runner, like ubuntu-latest."; exit 2; fi
+        dir="$RUNNER_TEMP/shipshape-luau"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 -o "$dir/luau.zip" "https://github.com/luau-lang/luau/releases/download/$LUAU_VERSION/luau-ubuntu.zip"
+        echo "$LUAU_SHA256  $dir/luau.zip" | sha256sum -c -
+        unzip -qo "$dir/luau.zip" -d "$dir"
+        echo "$dir" >> "$GITHUB_PATH"
+    - name: Run Shipshape
+      id: check
+      shell: bash
+      env:
+        IN_PATHS: ${{ inputs.paths }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_CONFIG: ${{ inputs.config }}
+        IN_SARIF: ${{ inputs.sarif-file }}
+      run: |
+        args=()
+        if [ -n "$IN_FAIL_ON" ]; then args+=("--fail-on=$IN_FAIL_ON"); fi
+        if [ -n "$IN_CONFIG" ]; then args+=("--config=$IN_CONFIG"); fi
+        args+=(--)
+        while IFS= read -r p; do if [ -n "$p" ]; then args+=("$p"); fi; done <<< "$IN_PATHS"
+        cli="$GITHUB_ACTION_PATH/cli/shipshape.py"
+        code=0
+        python3 "$cli" --format sarif --output "$IN_SARIF" "${args[@]}" || code=$?
+        if [ "$code" -eq 2 ]; then exit 2; fi
+        echo "sarif-file=$IN_SARIF" >> "$GITHUB_OUTPUT"
+        python3 "$cli" "${args[@]}"
