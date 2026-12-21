@@ -187,15 +187,13 @@ end
 local instancesByPath: { [string]: LuaSourceContainer } = {}
 
 local function sourceOf(inst: LuaSourceContainer): string?
-	-- Prefer the live editor text, so unsaved edits are checked too.
-	local doc = ScriptEditorService:FindScriptDocument(inst)
-	if doc then
-		local ok, text = pcall(function()
-			return doc:GetText()
-		end)
-		if ok then
-			return text
-		end
+	-- The live editor text, so unsaved edits are checked too. (A document's GetText can be out of date
+	-- when another tool, like Rojo, changed an open script.)
+	local live, text = pcall(function()
+		return ScriptEditorService:GetEditorSource(inst)
+	end)
+	if live and type(text) == "string" then
+		return text
 	end
 	local ok, src = pcall(function()
 		return (inst :: any).Source
@@ -491,9 +489,14 @@ end
 -- Toast: short confirmation after an action, slides up from the bottom.
 local toast = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 1, 8), Size = UDim2.new(1, -28, 0, 0),
 	AutomaticSize = Enum.AutomaticSize.Y, ZIndex = 10, Parent = root }, {
-	corner(8), new("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
+	corner(8), new("UIListLayout", { Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder }),
+	new("UIPadding", { PaddingTop = UDim.new(0, 9), PaddingBottom = UDim.new(0, 9), PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12) }) })
 local toastText = label({ Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, FontFace = FONT_BOLD, TextSize = 13, ZIndex = 11,
 	TextColor3 = BRAND.white, Text = "", Parent = toast })
+-- Studio keeps script edits out of its normal undo list, so Ctrl+Z only works while that script is open in front.
+-- This button puts the old code back either way.
+local undoButton = new("TextButton", { LayoutOrder = 2, Size = UDim2.fromOffset(64, 26), FontFace = FONT_BOLD, TextSize = 13, ZIndex = 11,
+	Text = "Undo", BackgroundColor3 = BRAND.white, TextColor3 = BRAND.navy, Visible = false, Parent = toast }, { corner(6) })
 
 local footer = label({ Position = UDim2.new(0, 14, 1, -30), Size = UDim2.new(1, -28, 0, 26), TextSize = 12, TextWrapped = false,
 	TextTruncate = Enum.TextTruncate.AtEnd, Text = "", Parent = root })
@@ -575,16 +578,17 @@ local function stopLoading()
 end
 
 local toastSeq = 0
-local function showToast(text: string, color: Color3?)
+local function showToast(text: string, color: Color3?, canUndo: boolean?)
 	toastSeq += 1
 	local mine = toastSeq
 	toastText.Text = text
+	undoButton.Visible = canUndo == true
 	toast.BackgroundColor3 = color or BRAND.navy
 	toast.Position = UDim2.new(0.5, 0, 1, 8)
 	task.defer(function()
 		local h = toast.AbsoluteSize.Y / zoom
 		tween(toast, SMOOTH, { Position = UDim2.new(0.5, 0, 1, -h - 36) })
-		task.delay(2.8, function()
+		task.delay(if canUndo then 10 else 2.8, function()
 			if mine == toastSeq then
 				tween(toast, SMOOTH, { Position = UDim2.new(0.5, 0, 1, 8) })
 			end
@@ -687,6 +691,45 @@ local function shortName(path: string): string
 	return path:match("([^%.]+)$") or path
 end
 
+-- What the last Fix it, Fix all or Ignore here changed: { { inst, old, new } }
+local lastEdit = {}
+
+local function undoLastEdit()
+	local edits = lastEdit
+	lastEdit = {}
+	local undone, skipped = 0, 0
+	ignoreChangesUntil = os.clock() + 1
+	for _, e in edits do
+		-- Leave a script alone if it was edited after the fix, or is gone.
+		local restored = false
+		if e.inst:IsDescendantOf(game) then
+			pcall(function()
+				ScriptEditorService:UpdateSourceAsync(e.inst, function(now)
+					restored = now == e.new
+					return if restored then e.old else now
+				end)
+			end)
+		end
+		if restored then
+			undone += 1
+		else
+			skipped += 1
+		end
+	end
+	ignoreChangesUntil = os.clock() + 1
+	run(scope, true)
+	if skipped > 0 then
+		showToast(("Put back %d of %d. The rest changed after the fix, so I left them alone."):format(undone, undone + skipped), BRAND.medium)
+	else
+		showToast("Undone. Your old code is back.", BRAND.safe)
+	end
+end
+undoButton.Activated:Connect(function()
+	if undoButton.Visible and #lastEdit > 0 then
+		undoLastEdit()
+	end
+end)
+
 local function editScript(f, name: string, transform: (string) -> string?, done: string)
 	local inst = instancesByPath[f.path]
 	if not inst then
@@ -696,9 +739,12 @@ local function editScript(f, name: string, transform: (string) -> string?, done:
 	local before = shownScore
 	ignoreChangesUntil = os.clock() + 1
 	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: " .. name)
+	local edit = nil
 	local ok, err = pcall(function()
 		ScriptEditorService:UpdateSourceAsync(inst, function(old)
-			return transform(old) or old
+			local src = transform(old) or old
+			edit = { inst = inst, old = old, new = src }
+			return src
 		end)
 	end)
 	if recording then
@@ -713,7 +759,8 @@ local function editScript(f, name: string, transform: (string) -> string?, done:
 	run(scope, true)
 	local after = shownScore
 	local change = if after ~= before then ("  Score %d → %d."):format(before, after) else ""
-	showToast(done .. "." .. change .. "  " .. undoKey() .. " undoes it.", BRAND.safe)
+	lastEdit = if edit and edit.old ~= edit.new then { edit } else {}
+	showToast(done .. "." .. change, BRAND.safe, #lastEdit > 0)
 end
 
 -- Applies every 1-click fix in one undo step.
@@ -730,6 +777,7 @@ local function applyFixes(fixes)
 	ignoreChangesUntil = os.clock() + 1
 	local recording = ChangeHistoryService:TryBeginRecording("Shipshape: fix all")
 	local failed = 0
+	local edits = {}
 	for path, kinds in byPath do
 		local inst = instancesByPath[path]
 		local ok = inst and pcall(function()
@@ -742,6 +790,7 @@ local function applyFixes(fixes)
 				if #string.split(src, "\n") ~= #string.split(old, "\n") then
 					return old
 				end
+				edits[path] = if src ~= old then { inst = inst, old = old, new = src } else nil
 				return src
 			end)
 		end)
@@ -756,11 +805,15 @@ local function applyFixes(fixes)
 	run(scope, true)
 	local after = shownScore
 	local change = if after ~= before then ("  Score %d → %d."):format(before, after) else ""
-	local text = ("Fixed %d issue%s in %d script%s.%s  %s undoes it."):format(#fixes, if #fixes == 1 then "" else "s", scripts, if scripts == 1 then "" else "s", change, undoKey())
+	local text = ("Fixed %d issue%s in %d script%s.%s"):format(#fixes, if #fixes == 1 then "" else "s", scripts, if scripts == 1 then "" else "s", change)
+	lastEdit = {}
+	for _, e in edits do
+		table.insert(lastEdit, e)
+	end
 	if failed > 0 then
 		text ..= (" %d script%s couldn't be changed."):format(failed, if failed == 1 then "" else "s")
 	end
-	showToast(text, if failed > 0 then BRAND.medium else BRAND.safe)
+	showToast(text, if failed > 0 then BRAND.medium else BRAND.safe, #lastEdit > 0)
 end
 
 local function clear(frame: Instance)
@@ -796,7 +849,7 @@ root.InputBegan:Connect(function(input)
 end)
 
 -- changes: { { path, line, before, after } }
-local function openSheet(title: string, note: string, changes, applyText: string, onApply: () -> ())
+local function openSheet(title: string, note: string, changes, applyText: string, onApply: () -> (), hasLimits: boolean?)
 	clear(sheetCard)
 	sheetCard.BackgroundColor3 = P.bg
 	local function z(inst)
@@ -831,7 +884,7 @@ local function openSheet(title: string, note: string, changes, applyText: string
 		autoLabel(3, "+  " .. (ch.after:gsub("^%s+", "")), FONT_CODE, 12, BRAND.safe, box)
 	end
 	z(scroll)
-	z(autoLabel(4, ("Nothing else in your scripts changes. %s undoes it. Check the limits fit your game."):format(undoKey()), FONT, 12, P.dim, sheetCard))
+	z(autoLabel(4, "Nothing else in your scripts changes. You can press Undo right after." .. (if hasLimits then " Check the limits fit your game." else ""), FONT, 12, P.dim, sheetCard))
 	local row = hlist(sheetCard, { LayoutOrder = 5, Size = UDim2.new(1, 0, 0, 32) })
 	local apply = pillButton(applyText, true, row, 30)
 	apply.LayoutOrder = 1
@@ -935,7 +988,7 @@ local function proFixOne(f)
 				local now = ProFix.preview(old, f, Rules.internal)
 				return if #now > 0 then ProFix.apply(old, now) else nil
 			end, "Fixed " .. f.rule .. " in " .. shortName(f.path))
-		end)
+		end, adds)
 end
 
 local function openScript(f)
