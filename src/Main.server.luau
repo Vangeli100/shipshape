@@ -1070,8 +1070,8 @@ local function card(order: number, f, parent: Instance, appearDelay: number?)
 		-- Pro shows the safer code on every issue unless you close it.
 		local open = if Pro then expanded[key] ~= false else expanded[key] == true
 		if open and info then
-			codeBlock(5, "Risky", info.bad, BRAND.high, body)
-			codeBlock(6, "Safer", info.good, BRAND.safe, body)
+			codeBlock(5, "Risky", f.bad or info.bad, BRAND.high, body)
+			codeBlock(6, "Safer", f.good or info.good, BRAND.safe, body)
 		end
 
 		local row = hlist(body, { LayoutOrder = 7, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })
