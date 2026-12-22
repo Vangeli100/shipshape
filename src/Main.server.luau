@@ -63,7 +63,7 @@ local function themeColor(c: Enum.StudioStyleGuideColor, mod: Enum.StudioStyleGu
 	return settings().Studio.Theme:GetColor(c, mod or Enum.StudioStyleGuideModifier.Default)
 end
 local function palette()
-	return {
+	local p = {
 		bg = themeColor(Enum.StudioStyleGuideColor.MainBackground),
 		card = themeColor(Enum.StudioStyleGuideColor.InputFieldBackground),
 		cardHover = themeColor(Enum.StudioStyleGuideColor.Item, Enum.StudioStyleGuideModifier.Hover),
@@ -79,6 +79,13 @@ local function palette()
 		accentText = themeColor(Enum.StudioStyleGuideColor.DialogMainButtonText),
 		track = themeColor(Enum.StudioStyleGuideColor.ScrollBarBackground),
 	}
+	-- Studio's light theme uses the same white for the background, cards and buttons, so buttons looked like plain text.
+	local function apart(c: Color3, amount: number): Color3
+		local d = math.abs(c.R - p.bg.R) + math.abs(c.G - p.bg.G) + math.abs(c.B - p.bg.B)
+		return if d < 0.06 then p.bg:Lerp(p.text, amount) else c
+	end
+	p.card, p.cardHover, p.button, p.track = apart(p.card, 0.035), apart(p.cardHover, 0.06), apart(p.button, 0.1), apart(p.track, 0.1)
+	return p
 end
 -- Shipshape Pro has its own look: a navy header and a gold accent instead of Studio's blue.
 local PRO_GOLD = Color3.fromRGB(242, 196, 92)

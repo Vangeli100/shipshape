@@ -3,9 +3,10 @@
 - New: an Undo button after Fix it, Fix all and Ignore here. Studio keeps script edits out of its normal undo list, so Ctrl+Z only undid a fix while that script was open in front. The button always works, and it leaves a script alone if you edited it after the fix.
 - Fixed: if another tool like Rojo changed a script that was open in a tab, Shipshape read the old text and could miss an issue.
 - "Check the limits fit your game" only shows on fixes that add limits.
+- Light theme: cards and grey buttons now stand out. They were white on white, so Show safer code looked like plain text.
 
 ## 0.9.1 (2026-12-20)
-- The L1 example now describes the bad line in words. It had a real line of backdoor code in it as text, and that's most likely why Roblox took 0.9.0 off the Creator Store. Shipshape never ran it.
+- The L1 example now describes the bad line in words. It had a real line of backdoor code in it as text, and I thought that was why Roblox took 0.9.0 off the Creator Store. 0.9.1 was taken down too, then Roblox restored it unchanged after an appeal, so I don't know the exact reason. Shipshape never ran that line.
 - New test: the plugin's own files can't have code like that in them, not even in an example.
 
 ## 0.9.0 (2026-12-20)

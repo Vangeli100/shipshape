@@ -15,6 +15,13 @@ python3 tools/build_plugin.py --install
 Then restart Studio, open a place with some scripts, press **Check game**, and try Fix it, Why?, Ignore here, Hide and the Rules page.
 Bump `Rules.VERSION` and add a CHANGELOG entry.
 
+Roblox's automatic check has removed this plugin twice, so before any upload also:
+
+1. Keep a copy of the version that's live now, so it can be put back.
+2. Search the source for `loadstring`, `getfenv`, `setfenv` and `require(` with a number, and know why each one is there.
+3. Upload one small change at a time, then open the public store page signed out and check that it's still there.
+4. If it gets removed, stop uploading and appeal at roblox.com/report-appeals.
+
 Then push a tag that matches (`git tag v0.9.0 && git push origin v0.9.0`). GitHub makes the release and takes the notes from CHANGELOG.md. Don't attach the plugin file.
 
 ## First release on the Creator Store (free)
