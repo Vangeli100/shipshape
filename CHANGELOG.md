@@ -1,5 +1,6 @@
 # Changelog
 ## 0.9.2 (not on the Creator Store yet)
+- The GitHub Action now works on macOS and Windows runners too, not just Linux. It downloads the matching Luau build and checks its SHA-256 the same way.
 - New: an Undo button after Fix it, Fix all and Ignore here. Studio keeps script edits out of its normal undo list, so Ctrl+Z only undid a fix while that script was open in front. The button always works, and it leaves a script alone if you edited it after the fix.
 - Fixed: if another tool like Rojo changed a script that was open in a tab, Shipshape read the old text and could miss an issue.
 - "Check the limits fit your game" only shows on fixes that add limits.
