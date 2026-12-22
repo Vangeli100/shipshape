@@ -26,14 +26,47 @@ runs:
       shell: bash
       env:
         LUAU_VERSION: "0.751"
-        LUAU_SHA256: 5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9
+        RUNNER_OS_NAME: ${{ runner.os }}
       run: |
-        if [ "$RUNNER_OS" != "Linux" ]; then echo "::error::The Shipshape action needs a Linux runner, like ubuntu-latest."; exit 2; fi
+        # Official SHA-256 digests from the luau-lang/luau 0.751 release assets.
+        case "$RUNNER_OS_NAME" in
+          Linux)
+            asset="luau-ubuntu.zip"
+            sha256="5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9"
+            ;;
+          macOS)
+            asset="luau-macos.zip"
+            sha256="446153455a46a700fd7edecb3b73df98e773735d4fb8fee7bc50c6af308d7091"
+            ;;
+          Windows)
+            asset="luau-windows.zip"
+            sha256="07381c4c45006cbf4e26082729163ad89a7dea41430430c5dbb1322ab99e1752"
+            ;;
+          *)
+            echo "::error::The Shipshape action does not support the $RUNNER_OS_NAME runner yet. Use ubuntu-latest, macos-latest or windows-latest."
+            exit 2
+            ;;
+        esac
         dir="$RUNNER_TEMP/shipshape-luau"
         mkdir -p "$dir"
-        curl -fsSL --retry 3 -o "$dir/luau.zip" "https://github.com/luau-lang/luau/releases/download/$LUAU_VERSION/luau-ubuntu.zip"
-        echo "$LUAU_SHA256  $dir/luau.zip" | sha256sum -c -
-        unzip -qo "$dir/luau.zip" -d "$dir"
+        curl -fsSL --retry 3 -o "$dir/luau.zip" "https://github.com/luau-lang/luau/releases/download/$LUAU_VERSION/$asset"
+        if command -v sha256sum >/dev/null 2>&1; then
+          echo "$sha256  $dir/luau.zip" | sha256sum -c -
+        elif command -v shasum >/dev/null 2>&1; then
+          echo "$sha256  $dir/luau.zip" | shasum -a 256 -c -
+        else
+          echo "::error::No sha256sum or shasum found, so the Luau download cannot be checked."
+          exit 2
+        fi
+        if command -v unzip >/dev/null 2>&1; then
+          unzip -qo "$dir/luau.zip" -d "$dir"
+        elif command -v 7z >/dev/null 2>&1; then
+          7z x -y -o"$dir" "$dir/luau.zip" >/dev/null
+        else
+          echo "::error::No unzip or 7z found, so the Luau download cannot be unpacked."
+          exit 2
+        fi
+        if [ -f "$dir/luau" ]; then chmod +x "$dir/luau"; fi
         echo "$dir" >> "$GITHUB_PATH"
     - name: Run Shipshape
       id: check
@@ -50,8 +83,17 @@ runs:
         args+=(--)
         while IFS= read -r p; do if [ -n "$p" ]; then args+=("$p"); fi; done <<< "$IN_PATHS"
         cli="$GITHUB_ACTION_PATH/cli/shipshape.py"
+        # Windows runners name it python, Linux and macOS runners name it python3.
+        if python3 -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+          python=python3
+        elif python -c "import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)" >/dev/null 2>&1; then
+          python=python
+        else
+          echo "::error::Shipshape needs Python 3.9 or newer on the runner."
+          exit 2
+        fi
         code=0
-        python3 "$cli" --format sarif --output "$IN_SARIF" "${args[@]}" || code=$?
+        "$python" "$cli" --format sarif --output "$IN_SARIF" "${args[@]}" || code=$?
         if [ "$code" -eq 2 ]; then exit 2; fi
         echo "sarif-file=$IN_SARIF" >> "$GITHUB_OUTPUT"
-        python3 "$cli" "${args[@]}"
+        "$python" "$cli" "${args[@]}"
